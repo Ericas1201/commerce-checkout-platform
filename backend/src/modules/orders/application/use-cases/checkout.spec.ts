@@ -5,7 +5,7 @@ import { CartRepositoryPort } from '../../../cart/application/ports/cart-reposit
 import { GetCartUseCase } from '../../../cart/application/use-cases/get-cart.use-case';
 import { CartSummaryOutput } from '../../../cart/application/use-cases/get-cart.use-case';
 import { CustomerRepositoryPort } from '../../../identity/application/ports/customer-repository.port';
-import { TokenServicePort } from '../../../identity/application/ports/token-service.port';
+import { GuestOrderTokenService } from '../services/guest-order-token.service';
 import { Customer } from '../../../identity/domain/customer';
 import { OrderRepositoryPort } from '../ports/order-repository.port';
 import { PaymentAttemptPort } from '../ports/payment-attempt.port';
@@ -22,7 +22,7 @@ describe('Checkout & Orders Use Cases', () => {
   let mockCartRepo: jest.Mocked<CartRepositoryPort>;
   let mockOrderRepo: jest.Mocked<OrderRepositoryPort>;
   let mockCustomerRepo: jest.Mocked<CustomerRepositoryPort>;
-  let mockTokenService: jest.Mocked<TokenServicePort>;
+  let mockGuestOrderTokenService: GuestOrderTokenService;
   let mockPaymentPort: jest.Mocked<PaymentAttemptPort>;
   let mockReserve: jest.Mocked<
     Pick<ReserveInventoryUseCase, 'executeInManager'>
@@ -103,10 +103,9 @@ describe('Checkout & Orders Use Cases', () => {
       findById: jest.fn(),
       save: jest.fn().mockImplementation(async (c: Customer) => c),
     };
-    mockTokenService = {
-      generateToken: jest.fn().mockResolvedValue('guest-order-token'),
-      verifyToken: jest.fn(),
-    };
+    mockGuestOrderTokenService = {
+      generate: jest.fn().mockReturnValue('guest-order-token'),
+    } as unknown as GuestOrderTokenService;
     mockPaymentPort = {
       createAttempt: jest.fn().mockResolvedValue({
         id: 'attempt-1',
@@ -140,7 +139,7 @@ describe('Checkout & Orders Use Cases', () => {
       mockCartRepo,
       mockOrderRepo,
       mockCustomerRepo,
-      mockTokenService,
+      mockGuestOrderTokenService,
       mockPaymentPort,
       mockClock,
       quoteUseCase,

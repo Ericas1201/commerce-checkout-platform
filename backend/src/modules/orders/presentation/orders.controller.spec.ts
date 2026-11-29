@@ -17,6 +17,7 @@ import { JwtPermissionsGuard } from '../../identity/presentation/guards/jwt-perm
 import { CreateCheckoutQuoteUseCase } from '../application/use-cases/create-checkout-quote.use-case';
 import { CreateOrderFromCartUseCase } from '../application/use-cases/create-order-from-cart.use-case';
 import { GetOrderStatusUseCase } from '../application/use-cases/get-order-status.use-case';
+import { ListUserOrdersUseCase } from '../application/use-cases/list-user-orders.use-case';
 import { CheckoutController } from './controllers/checkout.controller';
 import { OrdersController } from './controllers/orders.controller';
 
@@ -25,6 +26,7 @@ describe('Checkout & Orders Controllers HTTP (Integration)', () => {
   let quoteUseCase: { execute: jest.Mock };
   let createOrderUseCase: { execute: jest.Mock };
   let getOrderStatusUseCase: { execute: jest.Mock };
+  let listUserOrdersUseCase: { execute: jest.Mock };
 
   const usersMap = new Map<string, UserAccount>([
     [
@@ -86,6 +88,9 @@ describe('Checkout & Orders Controllers HTTP (Integration)', () => {
         }),
       ),
     };
+    listUserOrdersUseCase = {
+      execute: jest.fn().mockResolvedValue(ok({ orders: [] })),
+    };
 
     const tokenMapping: Record<
       string,
@@ -129,6 +134,7 @@ describe('Checkout & Orders Controllers HTTP (Integration)', () => {
         { provide: CreateCheckoutQuoteUseCase, useValue: quoteUseCase },
         { provide: CreateOrderFromCartUseCase, useValue: createOrderUseCase },
         { provide: GetOrderStatusUseCase, useValue: getOrderStatusUseCase },
+        { provide: ListUserOrdersUseCase, useValue: listUserOrdersUseCase },
         { provide: TOKEN_SERVICE_PORT, useValue: tokenService },
         {
           provide: USER_REPOSITORY_PORT,
@@ -228,6 +234,24 @@ describe('Checkout & Orders Controllers HTTP (Integration)', () => {
 
     expect(res.body.paymentAttempt.attemptNumber).toBe(1);
     expect(res.body.order.status).toBe('PENDING_PAYMENT');
+  });
+
+  it('GET /api/orders lista historial vacío y bloquea GUEST', async () => {
+    const userRes = await request(app.getHttpServer())
+      .get('/api/orders')
+      .set('Authorization', 'Bearer user-token')
+      .expect(200);
+
+    expect(userRes.body.orders).toEqual([]);
+    expect(listUserOrdersUseCase.execute).toHaveBeenCalledWith({
+      ownerId: 'user-1',
+      ownerType: 'USER',
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/orders')
+      .set('Authorization', 'Bearer guest-token')
+      .expect(403);
   });
 
   it('GET /api/orders/{orderId} permite acceso a USER y GUEST dueños de su orden', async () => {

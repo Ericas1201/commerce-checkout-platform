@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   forbidden,
   notFound,
@@ -6,6 +6,10 @@ import {
 } from '../../../../shared/errors/app-error';
 import { err, ok, Result } from '../../../../shared/result/result';
 import { CartOwnerType } from '../../../cart/domain/cart';
+import {
+  DELIVERY_REPOSITORY_PORT,
+  type DeliveryRepositoryPort,
+} from '../../../deliveries/application/ports/delivery-repository.port';
 import {
   ORDER_REPOSITORY_PORT,
   type OrderRepositoryPort,
@@ -36,12 +40,14 @@ export interface OrderStatusOutput {
   items: Array<{
     sku: string;
     productName: string;
+    productDescription: string;
+    productMainImageUrl: string | null;
     quantity: number;
     unitPriceCents: number;
     subtotalCents: number;
   }>;
   attempts: unknown[];
-  delivery: null;
+  delivery: unknown | null;
 }
 
 @Injectable()
@@ -49,6 +55,9 @@ export class GetOrderStatusUseCase {
   constructor(
     @Inject(ORDER_REPOSITORY_PORT)
     private readonly orderRepository: OrderRepositoryPort,
+    @Optional()
+    @Inject(DELIVERY_REPOSITORY_PORT)
+    private readonly deliveryRepository?: DeliveryRepositoryPort,
   ) {}
 
   async execute(
@@ -70,6 +79,10 @@ export class GetOrderStatusUseCase {
       );
     }
 
+    const delivery = this.deliveryRepository
+      ? await this.deliveryRepository.findByOrderId(order.id!)
+      : null;
+
     return ok({
       id: order.id!,
       code: order.code,
@@ -88,12 +101,14 @@ export class GetOrderStatusUseCase {
       items: order.items.map((item) => ({
         sku: item.sku,
         productName: item.productName,
+        productDescription: item.productDescription,
+        productMainImageUrl: item.productMainImageUrl,
         quantity: item.quantity,
         unitPriceCents: item.unitPriceCents,
         subtotalCents: item.subtotalCents,
       })),
       attempts: [],
-      delivery: null,
+      delivery,
     });
   }
 }

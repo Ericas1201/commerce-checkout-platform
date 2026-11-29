@@ -18,10 +18,6 @@ import {
   CUSTOMER_REPOSITORY_PORT,
   type CustomerRepositoryPort,
 } from '../../../identity/application/ports/customer-repository.port';
-import {
-  TOKEN_SERVICE_PORT,
-  type TokenServicePort,
-} from '../../../identity/application/ports/token-service.port';
 import { Customer } from '../../../identity/domain/customer';
 import {
   ORDER_REPOSITORY_PORT,
@@ -35,6 +31,7 @@ import {
 import { Order, OrderItem } from '../../domain';
 import { generateOrderCode } from '../../domain/order-code';
 import { ReserveInventoryUseCase } from '../../../inventory/application/use-cases/reserve-inventory.use-case';
+import { GuestOrderTokenService } from '../services/guest-order-token.service';
 import {
   CreateCheckoutQuoteUseCase,
   CheckoutQuoteOutput,
@@ -75,8 +72,7 @@ export class CreateOrderFromCartUseCase {
     private readonly orderRepository: OrderRepositoryPort,
     @Inject(CUSTOMER_REPOSITORY_PORT)
     private readonly customerRepository: CustomerRepositoryPort,
-    @Inject(TOKEN_SERVICE_PORT)
-    private readonly tokenService: TokenServicePort,
+    private readonly guestOrderTokenService: GuestOrderTokenService,
     @Inject(PAYMENT_ATTEMPT_PORT)
     private readonly paymentAttemptPort: PaymentAttemptPort,
     @Inject(CLOCK_PORT)
@@ -257,15 +253,11 @@ export class CreateOrderFromCartUseCase {
         );
 
         const guestOrderToken =
-          input.ownerType === 'GUEST'
-            ? await this.tokenService.generateToken(
-                {
-                  sub: savedOrder.id!,
-                  tokenType: 'GUEST',
-                  tokenVersion: 0,
-                },
-                guestOrderLinkDays * 24 * 3600,
-              )
+          input.ownerType === 'GUEST' && savedOrder.guestAccessExpiresAt
+            ? this.guestOrderTokenService.generate({
+                orderId: savedOrder.id!,
+                expiresAt: savedOrder.guestAccessExpiresAt,
+              })
             : null;
 
         return {

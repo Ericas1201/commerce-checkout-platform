@@ -202,23 +202,23 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
   - **Resultado esperado**: Recupera carrito; si está vacío devuelve `err(CART_EMPTY)` (`422`); recalcula `subtotalCents` vigente en backend, detecta diferencias contra `reference_price_cents` (`priceChanged`) y reporta `blockedSkus` con productos agotados o no disponibles sin crear orden ni reservar inventario.
   - **Verificación**: Pruebas unitarias para carrito vacío, cambio de precio (`priceChanged: true`) y producto sin stock suficiente (`blockedSkus`).
 
-- [ ] T039 [US-09] [US-10] [US-11] Implementar caso de uso ROP `CreateOrderFromCartUseCase` (`POST /api/checkout/orders`) en `backend/src/modules/orders/application/` (depende de T017, T031, T036, T037, T038).
+- [x] T039 [US-09] [US-10] [US-11] Implementar caso de uso ROP `CreateOrderFromCartUseCase` (`POST /api/checkout/orders`) en `backend/src/modules/orders/application/` (depende de T017, T031, T036, T037, T038).
   - **Resultado esperado**: Valida datos de contacto y entrega; rechaza carrito vacío (`422`); si cambió el precio y `confirmPrice !== true`, devuelve `409 PRICE_CONFIRMATION_REQUIRED` con total actualizado sin crear orden; dentro de transacción bloquea y reserva inventario (`422 PRODUCT_UNAVAILABLE` si falta stock), crea registro inmutable en `customers`, pasa el carrito `ACTIVE` a `CHECKOUT`, crea `Order` (`PENDING_PAYMENT`, `subtotal_cents`, `currency = COP`, `reservation_expires_at` y snapshot de contacto/dirección) + `OrderItem` snapshot (incluyendo `productDescription` y `productMainImageUrl`), solicita creación del intento `-1` vía puerto de pagos y genera enlace/token firmado de invitado (`GUEST_ORDER_LINK_DAYS = 30`).
   - **Verificación**: Pruebas unitarias validando `409` sin `confirmPrice`, `422` sin stock sin crear orden ni reserva ni pasar carrito a `CHECKOUT`, y creación exitosa de orden + snapshot completo + carrito en `CHECKOUT` + intento `-1` + token de invitado.
 
-- [ ] T040 [US-11] [US-14] Implementar caso de uso `ExpireReservationsUseCase` y scheduler `ExpireReservationsScheduler` en `backend/src/modules/orders/` (depende de T008, T036, T037).
+- [x] T040 [US-11] [US-14] Implementar caso de uso `ExpireReservationsUseCase` y scheduler `ExpireReservationsScheduler` en `backend/src/modules/orders/` (depende de T008, T036, T037).
   - **Resultado esperado**: Proceso periódico que localiza órdenes `PENDING_PAYMENT` con `reservation_expires_at <= clock.now()`, bloquea fila de orden e inventario, libera la reserva (`RELEASED`) y marca la orden como `ABANDONED` sin descontar `on_hand`.
   - **Verificación**: Pruebas unitarias simulando reloj a +30 minutos verificando liberación de `reserved` y estado `ABANDONED`, y omitiendo órdenes ya `ACCEPTED` o no vencidas.
 
-- [ ] T041 [US-14] Implementar caso de uso `GetOrderStatusUseCase` (`GET /api/orders/{orderId}`) en `backend/src/modules/orders/application/` (depende de T037).
+- [x] T041 [US-14] Implementar caso de uso `GetOrderStatusUseCase` (`GET /api/orders/{orderId}`) en `backend/src/modules/orders/application/` (depende de T037).
   - **Resultado esperado**: Valida propiedad del actor (`user_id` o `guest_session_id`, denegando con `403`/`404` a otros actores) y devuelve estado independiente de compra, intentos/transacciones, reserva, entrega y `unavailableSkus`, sin confirmar pagos pendientes.
   - **Verificación**: Pruebas unitarias validando acceso del dueño, rechazo de otro dueño y preservación del estado `PENDING_PAYMENT` / `ABANDONED`.
 
-- [ ] T042 [US-09] [US-10] [US-14] Implementar `CheckoutController` y `OrdersController` (`POST /api/checkout/quotes`, `POST /api/checkout/orders`, `GET /api/orders/{orderId}`) con DTOs `class-validator`, `@RequirePermissions` (`CHECKOUT_CREATE`, `ORDER_READ_OWN`) sobre `JwtPermissionsGuard` y Swagger en `backend/src/modules/orders/presentation/` (depende de T020, T038, T039, T041).
+- [x] T042 [US-09] [US-10] [US-14] Implementar `CheckoutController` y `OrdersController` (`POST /api/checkout/quotes`, `POST /api/checkout/orders`, `GET /api/orders/{orderId}`) con DTOs `class-validator`, `@RequirePermissions` (`CHECKOUT_CREATE`, `ORDER_READ_OWN`) sobre `JwtPermissionsGuard` y Swagger en `backend/src/modules/orders/presentation/` (depende de T020, T038, T039, T041).
   - **Resultado esperado**: Endpoints protegidos por permisos en BD y propiedad del recurso (tanto `GUEST` dueño como `USER` dueño pueden consultar `GET /api/orders/{orderId}` incluyendo entrega si aplica), respuestas tipadas sin secretos de Wompi y mapeo exacto de códigos de error (`422`, `409`, `403`, `404`).
   - **Verificación**: Pruebas de controlador HTTP validando DTOs inválidos de contacto/entrega, acceso `GUEST` y `USER` a su orden propia y respuestas `409`/`422`/`201`.
 
-- [ ] T043 [P] [US-09] [US-10] [US-11] Escribir pruebas unitarias de cotización, checkout, snapshot histórico y expiración de reservas en `backend/src/modules/orders/**/*.spec.ts` y `backend/src/modules/inventory/**/*.spec.ts` (depende de T039, T040, T042).
+- [x] T043 [P] [US-09] [US-10] [US-11] Escribir pruebas unitarias de cotización, checkout, snapshot histórico y expiración de reservas en `backend/src/modules/orders/**/*.spec.ts` y `backend/src/modules/inventory/**/*.spec.ts` (depende de T039, T040, T042).
   - **Resultado esperado**: Verificación automatizada de rechazo por carrito vacío, `409` sin `confirmPrice`, snapshot ante cambio posterior de catálogo, rollback ante falta de stock y expiración de reserva.
   - **Verificación**: Ejecutar `cd backend && npm test -- orders inventory` pasando todos los casos.
 
@@ -228,23 +228,23 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
 
 **Propósito**: Integrar Wompi Sandbox (parámetros y firma SHA-256 del widget), manejo de hasta 3 intentos y cierre del widget, y procesamiento seguro e idempotente de webhooks incluyendo pagos tardíos.
 
-- [ ] T044 [US-12] [US-13] Implementar modelos de dominio (`PaymentTransaction`, `WebhookReceipt`, estados `PENDING|APPROVED|REJECTED|CANCELLED`), puertos (`PaymentGatewayPort`, `PaymentTransactionRepositoryPort`, `WebhookReceiptRepositoryPort`) y adaptadores TypeORM en `backend/src/modules/payments/` (depende de T008, T014, T015).
+- [x] T044 [US-12] [US-13] Implementar modelos de dominio (`PaymentTransaction`, `WebhookReceipt`, estados `PENDING|APPROVED|REJECTED|CANCELLED`), puertos (`PaymentGatewayPort`, `PaymentTransactionRepositoryPort`, `WebhookReceiptRepositoryPort`) y adaptadores TypeORM en `backend/src/modules/payments/` (depende de T008, T014, T015).
   - **Resultado esperado**: Persistencia transaccional de intentos (`1..3`) con referencia única `{code}-{attempt_number}` y registro de recibos por `dedup_key`.
   - **Verificación**: Pruebas de repositorio comprobando unicidad de `(order_id, attempt_number)` y `dedup_key`.
 
-- [ ] T045 [P] [US-12] [US-13] Implementar `WompiSandboxAdapter` en `backend/src/modules/payments/infrastructure/wompi-sandbox.adapter.ts` (depende de T006, T044).
+- [x] T045 [P] [US-12] [US-13] Implementar `WompiSandboxAdapter` en `backend/src/modules/payments/infrastructure/wompi-sandbox.adapter.ts` (depende de T006, T044).
   - **Resultado esperado**: Generación de parámetros del widget (`publicKey`, `currency: 'COP'`, `amountInCents`, `reference`, `signature.integrity` = SHA-256 de `reference + amountInCents + COP + WOMPI_INTEGRITY_SECRET`, `redirectUrl`) sin exponer secretos; validación en tiempo constante del checksum de webhook (`signature.properties` en orden sobre `data` + `timestamp` + `WOMPI_EVENTS_SECRET`); y método `getTransactionStatus(wompiTransactionId | reference)` para consulta directa a Wompi Sandbox API como respaldo del webhook.
   - **Verificación**: Pruebas unitarias con vectores conocidos de SHA-256 para firma de integridad, checksum de eventos Wompi (válido e inválido) y mock HTTP de consulta directa de transacción.
 
-- [ ] T046 [US-12] Implementar casos de uso `CreateInitialPaymentAttemptUseCase` y `RetryPaymentAttemptUseCase` (`POST /api/orders/{orderId}/attempts`) en `backend/src/modules/payments/application/` (depende de T036, T037, T044, T045).
+- [x] T046 [US-12] Implementar casos de uso `CreateInitialPaymentAttemptUseCase` y `RetryPaymentAttemptUseCase` (`POST /api/orders/{orderId}/attempts`) en `backend/src/modules/payments/application/` (depende de T036, T037, T044, T045).
   - **Resultado esperado**: Conecta el puerto usado por `CreateOrderFromCartUseCase` para intento `-1`; para intentos `2` y `3`, verifica dueño, bloquea si la orden está `ABANDONED`/`CANCELLED`/`ACCEPTED` (`409 ORDER_NOT_REOPENABLE`), si la reserva venció (`409 RESERVATION_EXPIRED`), si existe un intento `PENDING` (`409 ATTEMPT_STILL_PENDING`) o si ya hubo 3 intentos (`409 ATTEMPT_LIMIT_REACHED`); revalida stock antes de insertar intento `2` o `3` y si falta stock informa disponibilidad por SKU sin crear transacción ni consumir intento.
   - **Verificación**: Pruebas unitarias cubriendo todos los códigos `409`, revalidación fallida sin consumir intento y generación correcta de `-1`, `-2` y `-3`.
 
-- [ ] T047 [US-12] Implementar casos de uso `ClosePaymentAttemptUseCase` (`POST /api/orders/{orderId}/attempts/{attemptNumber}/close`) y `VerifyPaymentStatusUseCase` (`POST /api/orders/{orderId}/attempts/{attemptNumber}/verify`) en `backend/src/modules/payments/application/` (depende de T036, T044, T045, T046).
+- [x] T047 [US-12] Implementar casos de uso `ClosePaymentAttemptUseCase` (`POST /api/orders/{orderId}/attempts/{attemptNumber}/close`) y `VerifyPaymentStatusUseCase` (`POST /api/orders/{orderId}/attempts/{attemptNumber}/verify`) en `backend/src/modules/payments/application/` (depende de T036, T044, T045, T046).
   - **Resultado esperado**: `ClosePaymentAttemptUseCase` valida dueño; si la transacción sigue `PENDING`, la marca `REJECTED` con `closed_by_customer = true` habilitando el siguiente intento de inmediato sin esperar 5 minutos (o cancelando la orden y liberando reserva si fue el intento `3`). `VerifyPaymentStatusUseCase` consulta a Wompi Sandbox por `wompiTransactionId` (o referencia) cuando el pago fue enviado y el webhook demora hasta `PAYMENT_WAIT_MINUTES = 5`, aplicando la misma transición idempotente de estado y actualizando `last_verified_at`.
   - **Verificación**: Pruebas unitarias de cierre inmediato en intento 1, cancelación en intento 3, y verificación manual contra Wompi mockeado devolviendo `APPROVED`/`DECLINED`/`PENDING` sin duplicar descuentos.
 
-- [ ] T048 [US-11] [US-13] Implementar caso de uso transaccional `ProcessWompiWebhookUseCase` (`POST /api/payments/wompi/webhook`) reutilizando el procesador idempotente compartido de resultados de pago en `backend/src/modules/payments/application/` (depende de T036, T037, T044, T045).
+- [x] T048 [US-11] [US-13] Implementar caso de uso transaccional `ProcessWompiWebhookUseCase` (`POST /api/payments/wompi/webhook`) reutilizando el procesador idempotente compartido de resultados de pago en `backend/src/modules/payments/application/` (depende de T036, T037, T044, T045).
   - **Resultado esperado**:
     1. Valida checksum (`401 INVALID_WEBHOOK` sin modificar nada).
     2. Si la referencia no existe, registra recibo seguro y retorna `200` sin afectar otras compras.
@@ -252,11 +252,11 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
     4. Bloquea `order` e `inventory` por orden estable: `PENDING` sin cambio de compra; `DECLINED`/`ERROR` marca intento `REJECTED` (al 3er rechazo orden `CANCELLED` y reserva `RELEASED`); `VOIDED` marca intento y orden `CANCELLED` y libera reserva; `APPROVED` (si `inventory_deducted_at` es nulo y orden en `PENDING_PAYMENT` o `ABANDONED`) pasa orden a `ACCEPTED`, revalida stock contra `on_hand - reserved` de otras órdenes (sin contar reserva propia si ya expiró), descuenta `on_hand` una sola vez (`inventory_deducted_at`), pasa reserva `ACTIVE` a `CONFIRMED` y crea entrega en `PREPARING` solo si todos alcanzan —o guarda `unavailable_skus` sin descontar ni crear entrega automática si alguno falta—. No toca carritos `ACTIVE` posteriores porque el carrito ya pasó a `CHECKOUT` al crearse la orden. Nunca llama a reembolso automático.
   - **Verificación**: Pruebas unitarias de todos los estados Wompi, webhook duplicado, doble `APPROVED` en distintos intentos, convivencia idempotente con `VerifyPaymentStatusUseCase` y pago tardío sobre orden `ABANDONED` con y sin stock.
 
-- [ ] T049 [US-12] [US-13] Implementar `PaymentsController` y `WompiWebhookController` (`POST /api/orders/{orderId}/attempts`, `POST /api/orders/{orderId}/attempts/{attemptNumber}/close`, `POST /api/orders/{orderId}/attempts/{attemptNumber}/verify`, `POST /api/payments/wompi/webhook`) con `@RequirePermissions` (`PAYMENT_RETRY`, `PAYMENT_CLOSE`, `ORDER_VERIFY_PAYMENT`) sobre `JwtPermissionsGuard`, DTOs y Swagger en `backend/src/modules/payments/presentation/` (depende de T020, T046, T047, T048).
+- [x] T049 [US-12] [US-13] Implementar `PaymentsController` y `WompiWebhookController` (`POST /api/orders/{orderId}/attempts`, `POST /api/orders/{orderId}/attempts/{attemptNumber}/close`, `POST /api/orders/{orderId}/attempts/{attemptNumber}/verify`, `POST /api/payments/wompi/webhook`) con `@RequirePermissions` (`PAYMENT_RETRY`, `PAYMENT_CLOSE`, `ORDER_VERIFY_PAYMENT`) sobre `JwtPermissionsGuard`, DTOs y Swagger en `backend/src/modules/payments/presentation/` (depende de T020, T046, T047, T048).
   - **Resultado esperado**: Rutas de intentos/verificación protegidas por permisos en BD, ruta webhook pública validada exclusivamente por checksum Wompi sin JWT, y respuestas alineadas a `contracts/http-api.md` y `contracts/wompi-webhook.md`.
   - **Verificación**: Pruebas de controlador HTTP validando `401` ante firma inválida de webhook, `200` ante duplicado/desconocido, verificación manual y parámetros de widget sin secretos.
 
-- [ ] T050 [P] [US-11] [US-12] [US-13] Escribir suite de pruebas unitarias y de contrato de pagos, intentos, verificación manual y webhooks en `backend/src/modules/payments/**/*.spec.ts` (depende de T049).
+- [x] T050 [P] [US-11] [US-12] [US-13] Escribir suite de pruebas unitarias y de contrato de pagos, intentos, verificación manual y webhooks en `backend/src/modules/payments/**/*.spec.ts` (depende de T049).
   - **Resultado esperado**: Cobertura verificada de firma SHA-256, máximo 3 intentos, referencias únicas, cierre inmediato del widget sin espera de 5 min, verificación directa contra Wompi tras espera, rechazo de reapertura de `ABANDONED`, `VOIDED`, webhook duplicado e inválido `401`, y pago tardío con y sin stock (sin entrega automática).
   - **Verificación**: Ejecutar `cd backend && npm test -- payments` con 100 % de casos en verde.
 
@@ -266,23 +266,23 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
 
 **Propósito**: Registrar y avanzar entregas automáticas de compras aceptadas, exponer historial privado de usuario y habilitar la consulta segura de compras de invitado mediante token firmado HMAC.
 
-- [ ] T051 [US-15] Implementar modelo de dominio `Delivery` (`PREPARING|SHIPPED|DELIVERED`), `DeliveryRepositoryPort`, `TypeOrmDeliveryRepository` y caso de uso `CreateDeliveryUseCase` (y conectarlo al puerto invocado al pasar a `ACCEPTED` con inventario descontado) en `backend/src/modules/deliveries/` (depende de T008, T014, T015, T048).
+- [x] T051 [US-15] Implementar modelo de dominio `Delivery` (`PREPARING|SHIPPED|DELIVERED`), `DeliveryRepositoryPort`, `TypeOrmDeliveryRepository` y caso de uso `CreateDeliveryUseCase` (y conectarlo al puerto invocado al pasar a `ACCEPTED` con inventario descontado) en `backend/src/modules/deliveries/` (depende de T008, T014, T015, T048).
   - **Resultado esperado**: Toda compra que pasa a `ACCEPTED` con `inventory_deducted_at` válido (`unavailable_skus` vacío) crea una única entrega (`order_id` único) en `PREPARING` copiando datos del snapshot de la orden y programando `next_transition_at = now + 30 minutos`; si hubo `unavailable_skus` sin stock descontado, no crea entrega automática.
   - **Verificación**: Pruebas unitarias comprobando creación idempotente de entrega solo para órdenes `ACCEPTED` con stock descontado y omisión cuando existan `unavailable_skus`.
 
-- [ ] T052 [US-15] Implementar caso de uso `AdvanceDeliveriesUseCase` y scheduler `AdvanceDeliveriesScheduler` (ejecución cada minuto) en `backend/src/modules/deliveries/` (depende de T051).
+- [x] T052 [US-15] Implementar caso de uso `AdvanceDeliveriesUseCase` y scheduler `AdvanceDeliveriesScheduler` (ejecución cada minuto) en `backend/src/modules/deliveries/` (depende de T051).
   - **Resultado esperado**: Avanza entregas con `next_transition_at <= clock.now()` de `PREPARING` → `SHIPPED` (+30 min) y `SHIPPED` → `DELIVERED` (`next_transition_at = null`), sin integración de transportadoras.
   - **Verificación**: Pruebas unitarias simulando el reloj a +30 y +60 minutos comprobando las dos transiciones y ausencia de cambio antes de 30 minutos.
 
-- [ ] T053 [P] [US-15] Implementar caso de uso `ListUserOrdersUseCase` y el endpoint `GET /api/orders` protegido por `JwtPermissionsGuard` (`ORDER_LIST_OWN` exclusivo `USER`) en `backend/src/modules/orders/` (depende de T020, T037, T042, T051).
+- [x] T053 [P] [US-15] Implementar caso de uso `ListUserOrdersUseCase` y el endpoint `GET /api/orders` protegido por `JwtPermissionsGuard` (`ORDER_LIST_OWN` exclusivo `USER`) en `backend/src/modules/orders/` (depende de T020, T037, T042, T051).
   - **Resultado esperado**: Listado exclusivo de compras del `user_id` autenticado (devolviendo `[]` si no hay compras), junto al detalle en `GET /api/orders/{orderId}` (`ORDER_READ_OWN`) con snapshot completo de contacto/dirección, ítems (SKU, nombre, descripción, imagen principal, precios) y entrega, bloqueando con `403` tokens `GUEST` en `/api/orders` y con `403`/`404` compras ajenas.
   - **Verificación**: Pruebas HTTP verificando aislamiento entre usuarios, rechazo de `GUEST` en listado `GET /api/orders` y listado vacío sin errores.
 
-- [ ] T054 [P] [US-16] Implementar `GuestOrderTokenService` (firma y verificación HMAC en tiempo constante de `order.id` + `guest_access_expires_at` configurable `GUEST_ORDER_LINK_DAYS = 30`), caso de uso `GetGuestOrderByTokenUseCase` y endpoint público `GET /api/guest-orders/{token}` en `backend/src/modules/orders/` (depende de T006, T037, T051).
+- [x] T054 [P] [US-16] Implementar `GuestOrderTokenService` (firma y verificación HMAC en tiempo constante de `order.id` + `guest_access_expires_at` configurable `GUEST_ORDER_LINK_DAYS = 30`), caso de uso `GetGuestOrderByTokenUseCase` y endpoint público `GET /api/guest-orders/{token}` en `backend/src/modules/orders/` (depende de T006, T037, T051).
   - **Resultado esperado**: Generación del enlace/token independiente del JWT de invitado; consulta válida muestra solo esa compra y su entrega sin revelar datos ante tokens manipulados o expirados (`401`/`403`/`404`) y sin vincular compras a cuentas por correo.
   - **Verificación**: Pruebas verificando token válido, token expirado (>30 días), token alterado y que un registro posterior con el mismo email no asocia la compra al usuario.
 
-- [ ] T055 [P] [US-15] [US-16] Escribir pruebas unitarias de entregas, historial de usuario y consulta segura de invitado en `backend/src/modules/deliveries/**/*.spec.ts` y `backend/src/modules/orders/**/*.spec.ts` (depende de T052, T053, T054).
+- [x] T055 [P] [US-15] [US-16] Escribir pruebas unitarias de entregas, historial de usuario y consulta segura de invitado en `backend/src/modules/deliveries/**/*.spec.ts` y `backend/src/modules/orders/**/*.spec.ts` (depende de T052, T053, T054).
   - **Resultado esperado**: Cobertura de progresión de entrega cada 30 min, acceso exclusivo a historial propio y verificación estricta del token HMAC de invitado.
   - **Verificación**: Ejecutar `cd backend && npm test -- deliveries orders` pasando todos los casos.
 
