@@ -33,7 +33,7 @@
 
 ## Notas
 
-- La especificación incluye 16 historias de usuario (US-01 a US-16), 67 reglas de negocio (BR-001 a BR-067), 62 requisitos funcionales (FR-001 a FR-062), 12 requisitos no funcionales (NFR-001 a NFR-012) y 16 criterios de éxito (SC-001 a SC-016).
+- La especificación incluye 16 historias de usuario (US-01 a US-16), 67 reglas de negocio (BR-001 a BR-067), 62 requisitos funcionales (FR-001 a FR-062), 12 requisitos no funcionales (NFR-001 a NFR-012), 24 requisitos de seguridad (SEC-001 a SEC-024) y 16 criterios de éxito (SC-001 a SC-016).
 - Wompi se menciona como dependencia de negocio y restricción de la Constitución para el pago, no como una decisión de arquitectura de esta especificación.
 - Las menciones a JWT, PostgreSQL, Vuex, TypeORM y Wompi son restricciones de la Constitución; los detalles de implementación se resolverán en el plan.
 - Los términos token, notificación validada, idempotencia y datos iniciales describen comportamientos o entregables requeridos.

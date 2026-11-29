@@ -16,21 +16,50 @@ El backend lee solo su entorno. El frontend solo recibe la URL del API.
 
 | Variable | Uso |
 |----------|-----|
+| `NODE_ENV` | `development`, `test` o `production` |
+| `PORT` | Puerto del API (`3000`) |
 | `DATABASE_URL` | PostgreSQL |
-| `JWT_SECRET` | Firma de JWT `GUEST` y `USER` |
+| `JWT_SECRET` | Firma de JWT `GUEST` y `USER` (mínimo 32 bytes aleatorios) |
+| `JWT_ISSUER` | Emisor esperado del JWT |
+| `JWT_AUDIENCE` | Audiencia esperada del JWT |
+| `JWT_ALGORITHM` | `HS256` o `RS256`; allowlist explícita |
+| `JWT_USER_TTL` | `15m` |
+| `JWT_GUEST_TTL` | `7d` |
+| `ARGON2_MEMORY_KIB` | `65536` |
+| `ARGON2_TIME_COST` | `3` |
+| `ARGON2_PARALLELISM` | `1` |
+| `ARGON2_HASH_LENGTH` | `32` |
+| `ARGON2_SALT_LENGTH` | `16` |
+| `PASSWORD_MIN_LENGTH` | `12` |
+| `PASSWORD_MAX_LENGTH` | `128` |
+| `PASSWORD_RESET_TTL_MINUTES` | `30` |
+| `LOGIN_MAX_ATTEMPTS` | `5` |
+| `LOGIN_LOCK_MINUTES` | `15` |
+| `THROTTLE_TTL` | Ventana global en segundos |
+| `THROTTLE_LIMIT` | Límite global por IP |
+| `AUTH_THROTTLE_LIMIT` | `5` por minuto en login |
+| `CHECKOUT_THROTTLE_LIMIT` | `10` por minuto por identidad |
+| `WEBHOOK_THROTTLE_LIMIT` | `100` por minuto por IP |
+| `BODY_LIMIT` | `100kb` |
+| `CORS_ORIGINS` | Lista separada por comas; nunca `*` con credenciales |
+| `TRUST_PROXY` | `true` solo detrás de proxy conocido |
 | `GUEST_SESSION_DAYS` | `7` |
 | `GUEST_ORDER_LINK_DAYS` | `30` |
 | `RESERVATION_MINUTES` | `30` |
 | `PAYMENT_WAIT_MINUTES` | `5` |
 | `SEED_PRODUCTS_URL` | `https://dummyjson.com/products?limit=30` |
 | `SEED_PRICE_MULTIPLIER_COP` | Factor entero para convertir precios origen a centavos COP (por defecto `400000` o configurable) |
+| `WOMPI_API_BASE_URL` | `https://api-sandbox.co.uat.wompi.dev/v1` para las llaves UAT |
 | `WOMPI_PUBLIC_KEY` | Se puede enviar al frontend |
+| `WOMPI_PRIVATE_KEY` | Solo backend |
 | `WOMPI_INTEGRITY_SECRET` | Solo backend |
 | `WOMPI_EVENTS_SECRET` | Solo backend |
 | `WOMPI_REDIRECT_URL` | Ruta pública de resultado |
-| `CORS_ORIGIN` | Origen del SPA |
+| `AUDIT_LOG_RETENTION_DAYS` | `90` o más |
 
-No se commitea un archivo con secretos reales.
+No se commitea un archivo con secretos reales. El `.env` real queda en `.gitignore`; solo se versiona `.env.example` con placeholders.
+
+Las llaves `stagtest_*` proporcionadas para la prueba pertenecen al Sandbox UAT y solo funcionan contra `https://api-sandbox.co.uat.wompi.dev/v1`; no funcionan contra `https://sandbox.wompi.co/v1`.
 
 ## Arranque local
 
@@ -68,6 +97,19 @@ cd frontend && npm test -- --coverage
 ```
 
 La cobertura de cada proyecto debe superar el 80 %. Los flujos de inventario, pagos, webhook y autenticación son obligatorios dentro de ese porcentaje, no solo el promedio global.
+
+## Validación de seguridad
+
+1. **Argon2id**: registrar un usuario y verificar en `users.password_hash` que el valor empieza por `$argon2id$` y no contiene la contraseña.
+2. **Política**: el registro rechaza contraseñas de menos de 12 caracteres o comunes con un mensaje genérico.
+3. **Rate limiting**: 5 intentos de login fallidos por minuto reciben `429` con `Retry-After`; la cuenta se bloquea temporalmente.
+4. **Recuperación**: el token de recuperación es de un solo uso, expira en 30 minutos y la solicitud no revela si el correo existe.
+5. **JWT**: un token con `issuer`, `audience` o algoritmo distinto se rechaza; cambiar la contraseña revoca los tokens anteriores por `tokenVersion`.
+6. **Headers**: `curl -I http://localhost:3000/api/health` muestra `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y, en producción, HSTS.
+7. **CORS**: un origen no incluido en `CORS_ORIGINS` no recibe cabeceras de CORS.
+8. **Body limit**: un cuerpo mayor a `BODY_LIMIT` recibe `413`.
+9. **Webhook**: una firma inválida recibe `401`; un monto, moneda o referencia que no coincide se rechaza y se audita; un evento duplicado recibe `200` sin duplicar efectos.
+10. **Errores**: una petición inválida no devuelve stack, SQL, rutas internas ni secretos.
 
 ## Escenarios que deben pasar
 

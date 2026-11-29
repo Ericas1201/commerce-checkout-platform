@@ -18,6 +18,8 @@ El controlador no decide la regla. Traduce el `Result` del caso de uso.
 | `POST` | `/auth/guest` | Crea o recupera la sesión de invitado y devuelve JWT `GUEST` |
 | `POST` | `/auth/register` | Crea usuario y JWT `USER`. Si llega `Authorization: Bearer <guestJwt>`, transfiere el carrito |
 | `POST` | `/auth/login` | JWT `USER` (con `sub`/`userId`). Si llega `Authorization: Bearer <guestJwt>`, transfiere el carrito |
+| `POST` | `/auth/password/forgot` | Solicita recuperación; responde `202` genérico sin revelar si el correo existe |
+| `POST` | `/auth/password/reset` | Canjea un token de un solo uso, cambia la contraseña y revoca sesiones |
 | `GET` | `/guest-orders/{token}` | Estado de la compra firmada, si el token no venció |
 
 `POST /auth/login` y `POST /auth/register` con `Authorization: Bearer <guestJwt>`:
@@ -49,6 +51,7 @@ Requieren JWT vigente verificado por el guard de permisos, que extrae `tokenType
 | `POST` | `/orders/{orderId}/attempts/{attemptNumber}/verify` | `ORDER_VERIFY_PAYMENT` (`GUEST`, `USER`) | Consulta Wompi por `wompiTransactionId` (tras espera/sin webhook) y sincroniza estado de forma idempotente |
 | `GET` | `/me` | `PROFILE_READ` (`USER`) | Perfil propio |
 | `PATCH` | `/me` | `PROFILE_WRITE` (`USER`) | Actualiza perfil propio |
+| `PATCH` | `/me/password` | `PASSWORD_CHANGE` (`USER`) | Cambia la contraseña e incrementa `token_version` |
 | `POST` | `/auth/logout` | `SESSION_LOGOUT` (`USER`) | Incrementa `token_version` y conserva el carrito `ACTIVE` |
 | `GET` | `/orders` | `ORDER_LIST_OWN` (`USER`) | Historial propio, vacío si no hay compras |
 
@@ -109,6 +112,18 @@ El detalle del cuerpo y de la idempotencia está en `contracts/wompi-webhook.md`
 
 Si el JWT `GUEST` todavía no vence, la respuesta incluye `X-Renewed-Access-Token`. El frontend lo guarda y descarta el anterior. Un JWT vencido no renueva y no lee el carrito.
 
+## Seguridad
+
+- Contraseñas: Argon2id con los parámetros de la Constitución; política de 12 a 128 caracteres; respuestas genéricas.
+- JWT: `issuer`, `audience`, allowlist `HS256`/`RS256`, TTL USER 15 min y GUEST 7 días; `tokenVersion` en cada petición.
+- Headers: Helmet con CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; HSTS en producción.
+- CORS: allowlist explícita; nunca `*` con credenciales.
+- Límites: body `100kb`; login 5/min por IP y por cuenta; registro 3/h; recuperación 3/h; checkout 10/min; webhook 100/min.
+- Validación: `ValidationPipe` con `whitelist`, `forbidNonWhitelisted` y `transform`.
+- Errores: `{ code, message, details }` sin stack, SQL ni secretos; `429` con `Retry-After`; `413` para cuerpos excesivos.
+- Recuperación: token de 32 bytes, hash en base de datos, un solo uso, 30 minutos.
+- Webhook: checksum en tiempo constante y validación de `reference`, `amount_in_cents` y `currency`.
+
 ## Códigos usados por los casos de uso
 
 | Código | HTTP | Situación |
@@ -122,3 +137,7 @@ Si el JWT `GUEST` todavía no vence, la respuesta incluye `X-Renewed-Access-Toke
 | `RESERVATION_EXPIRED` | 409 | La reserva ya no está activa |
 | `FORBIDDEN` | 403 | Token de otro tipo o de otro dueño |
 | `INVALID_WEBHOOK` | 401 | Firma de Wompi inválida |
+| `WEBHOOK_AMOUNT_MISMATCH` | 400 | `amount_in_cents`, `currency` o `reference` no coincide con la transacción |
+| `TOO_MANY_REQUESTS` | 429 | Rate limit excedido; incluye `Retry-After` |
+| `PAYLOAD_TOO_LARGE` | 413 | Cuerpo mayor a `BODY_LIMIT` |
+| `VALIDATION_ERROR` | 400 | DTO inválido o campo no permitido |

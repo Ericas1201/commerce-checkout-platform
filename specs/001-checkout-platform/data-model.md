@@ -22,12 +22,29 @@ Cuenta registrada.
 |---------|-------------|
 | `id` | UUID, PK |
 | `email` | único, no nulo, normalizado en minúsculas |
-| `password_hash` | no nulo, bcrypt |
+| `password_hash` | no nulo, Argon2id en formato PHC (`$argon2id$...`) |
 | `full_name` | no nulo |
 | `phone` | no nulo |
 | `token_version` | entero, no nulo, inicia en 0 |
+| `failed_login_attempts` | entero, no nulo, inicia en 0 |
+| `locked_until` | nulo o timestamp de bloqueo temporal |
 
-Cerrar sesión incrementa `token_version`. El carrito no se borra.
+Cerrar sesión incrementa `token_version`. El carrito no se borra. Cambiar o restablecer la contraseña también incrementa `token_version`. Tras 5 intentos fallidos, `locked_until` se establece a 15 minutos y `failed_login_attempts` se reinicia al autenticarse correctamente.
+
+### `password_reset_tokens`
+
+Tokens de recuperación de contraseña. El valor en claro solo se envía una vez; en base de datos se guarda el hash.
+
+| Columna | Restricción |
+|---------|-------------|
+| `id` | UUID, PK |
+| `user_id` | FK no nula a `users` |
+| `token_hash` | no nulo, único |
+| `expires_at` | no nulo, 30 minutos desde la emisión |
+| `used_at` | nulo hasta el canje |
+| `created_at` | no nulo |
+
+Un token usado o expirado no se reutiliza. La solicitud y el canje están limitados por tasa.
 
 ### `guest_sessions`
 
@@ -48,7 +65,7 @@ Permisos por tipo de identidad almacenados en base de datos (no viajan dentro de
 |---------|-------------|
 | `id` | UUID, PK |
 | `identity_type` | `GUEST` o `USER`, no nulo |
-| `permission_code` | no nulo (ej. `CART_READ`, `CART_WRITE`, `CHECKOUT_CREATE`, `ORDER_READ_OWN`, `ORDER_VERIFY_PAYMENT`, `PAYMENT_RETRY`, `PAYMENT_CLOSE`, `ORDER_LIST_OWN`, `PROFILE_READ`, `PROFILE_WRITE`) |
+| `permission_code` | no nulo (ej. `CART_READ`, `CART_WRITE`, `CHECKOUT_CREATE`, `ORDER_READ_OWN`, `ORDER_VERIFY_PAYMENT`, `PAYMENT_RETRY`, `PAYMENT_CLOSE`, `ORDER_LIST_OWN`, `PROFILE_READ`, `PROFILE_WRITE`, `SESSION_LOGOUT`, `PASSWORD_CHANGE`) |
 
 Único `(identity_type, permission_code)`. Se puebla mediante migración/seed inicial.
 
@@ -191,6 +208,7 @@ Fotografía inmutable de la compra. No sigue ediciones posteriores del catálogo
 | `attempt_number` | entero 1, 2 o 3 |
 | `reference` | único, `{order.code}-{attempt_number}` |
 | `amount_cents` | igual al `subtotal_cents` de la compra |
+| `currency` | `COP`, no nulo |
 | `status` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
 | `wompi_transaction_id` | único si no es nulo |
 | `integrity_signature` | no se persiste el secreto; puede persistirse el hash entregado al widget |
@@ -209,6 +227,24 @@ Fotografía inmutable de la compra. No sigue ediciones posteriores del catálogo
 | `processed_at` | no nulo |
 
 Un recibo repetido no vuelve a ejecutar efectos.
+
+### `audit_logs`
+
+Registro de eventos de seguridad y negocio. No almacena secretos, tokens, PAN, CVV ni PII innecesaria.
+
+| Columna | Restricción |
+|---------|-------------|
+| `id` | UUID, PK |
+| `event_type` | no nulo (login, logout, password_reset, checkout_created, payment_attempt, webhook_received, webhook_rejected, access_denied) |
+| `actor_type` | `GUEST`, `USER` o `SYSTEM` |
+| `actor_id` | UUID nulo para `SYSTEM` |
+| `correlation_id` | no nulo |
+| `result` | `SUCCESS` o `FAILURE` |
+| `ip_hash` | hash de la IP, no la IP en claro |
+| `metadata` | JSONB acotado, sin secretos ni PII |
+| `created_at` | no nulo |
+
+Índice por `(event_type, created_at)` y por `correlation_id`. Retención mínima de 90 días.
 
 ## Reserva y entrega
 

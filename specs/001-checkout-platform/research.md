@@ -65,7 +65,7 @@ Mapeo de estados de Wompi:
 - **Rationale**: Cumple la vigencia, la renovación con el uso y la revocación sin guardar cada JWT. El enlace de consulta de la compra es independiente: HMAC de `orderId` y expiración, 30 días configurables.
 - **Alternativas consideradas**: Refresh token en tabla, más superficie de la necesaria para el invitado. Sesión de servidor, contraria al JWT exigido.
 
-Contraseñas con bcrypt y factor de costo 12.
+Contraseñas con Argon2id (memoria `65536 KiB`, iteraciones `3`, paralelismo `1`, salt `16` bytes y hash `32` bytes), configurables por entorno y validadas al arranque. La política exige entre 12 y 128 caracteres y rechaza contraseñas comunes o filtradas. El login aplica rate limiting y bloqueo temporal; la recuperación usa tokens de un solo uso hasheados con expiración de 30 minutos.
 
 ## 8. SKU y seeder inicial de catálogo (`dummyjson.com`)
 
@@ -104,3 +104,15 @@ Contraseñas con bcrypt y factor de costo 12.
 - **Decisión recomendada**: El alcance es un reto de demostración, no un SLA de negocio. Objetivo técnico inicial: p95 menor a 500 ms en catálogo y carrito sobre la instancia única, y ausencia de sobreventa en la prueba de checkouts concurrentes.
 - **Rationale**: La especificación dejó las métricas de rendimiento para el plan. No se promueven a requisito funcional.
 - **Alternativas consideradas**: Definir un porcentaje de aprobación de pagos, rechazado porque depende de Wompi y ya se retiró de los criterios de éxito.
+
+## 14. Endurecimiento de seguridad
+
+- **Decisión**: Aplicar Argon2id para contraseñas; JWT con `issuer`, `audience`, allowlist de algoritmo (`HS256`/`RS256`), TTL USER de 15 minutos y GUEST de 7 días, revocación por `tokenVersion`; Helmet con CSP y headers de seguridad; CORS con allowlist; body limit de 100 kb; rate limiting por IP y por identidad; `ValidationPipe` con `whitelist`, `forbidNonWhitelisted` y `transform`; errores genéricos sin stack ni secretos; auditoría de eventos críticos; HTTPS/TLS y HSTS; PostgreSQL no expuesto; contenedores no root; escaneo de dependencias e imágenes en CI.
+- **Rationale**: Cumple los requisitos SEC, reduce la superficie de ataque y mantiene la trazabilidad sin acoplar la seguridad a una sola capa. El token USER no se persiste en `localStorage`; el GUEST puede persistirse con expiración y CSP estricta para conservar el carrito tras recargar.
+- **Alternativas consideradas**: bcrypt, rechazado por la enmienda constitucional. Cookies HttpOnly para todos los tokens, pospuesto porque el contrato actual usa Bearer y el alcance no exige rehacer la autenticación. Guardar tokens USER en `localStorage`, rechazado por el riesgo de XSS.
+
+## 15. Ambiente Wompi UAT Sandbox
+
+- **Decisión**: Para las llaves de prueba `stagtest_*` proporcionadas, usar `WOMPI_API_BASE_URL=https://api-sandbox.co.uat.wompi.dev/v1`. Las llaves tienen prefijos `pub_stagtest_`, `prv_stagtest_`, `stagtest_events_` y `stagtest_integrity_`. No funcionan contra `https://sandbox.wompi.co/v1`, que espera `pub_test_`/`prv_test_`.
+- **Rationale**: La verificación directa contra el API UAT confirmó que la llave pública obtiene el comercio y la privada autentica; el Sandbox estándar las rechaza por ambiente. El ambiente UAT es el que corresponde a las credenciales entregadas para la prueba.
+- **Alternativas consideradas**: Usar el Sandbox estándar de la documentación, rechazado porque las llaves entregadas no pertenecen a ese ambiente. Usar el usuario y contraseña compartidos, rechazado porque la sesión puede cerrarse y las API keys son el mecanismo previsto.

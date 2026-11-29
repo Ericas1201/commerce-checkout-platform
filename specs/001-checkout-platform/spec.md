@@ -138,6 +138,11 @@ Como cliente registrado, quiero registrarme e iniciar sesión para administrar m
 5. **Dado** un usuario autenticado, **cuando** intenta acceder a recursos de otro usuario, **entonces** se deniega el acceso.
 6. **Dado** un usuario que cierra sesión, **cuando** finaliza la operación, **entonces** su token se invalida y su carrito permanece para el próximo inicio de sesión.
 7. **Dado** un token de invitado, **cuando** se usa en una operación exclusiva de usuario, **entonces** se rechaza.
+8. **Dado** un visitante, **cuando** se registra con una contraseña menor a 12 caracteres o común, **entonces** se rechaza con un mensaje genérico.
+9. **Dado** un usuario, **cuando** acumula 5 intentos de login fallidos, **entonces** se aplica rate limiting o bloqueo temporal.
+10. **Dado** un usuario que olvidó su contraseña, **cuando** solicita recuperación, **entonces** recibe un token de un solo uso con expiración de 30 minutos y la respuesta no revela si el correo existe.
+11. **Dado** un usuario que cambia o restablece su contraseña, **cuando** finaliza la operación, **entonces** se revocan sus sesiones anteriores.
+12. **Dado** un usuario autenticado, **cuando** se valida su JWT, **entonces** se verifican issuer, audience, algoritmo y tokenVersion.
 
 ---
 
@@ -434,7 +439,7 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 - **BR-016**: El sistema DEBE impedir el acceso a recursos pertenecientes a otros usuarios.
 - **BR-017**: Los tokens GUEST y USER DEBEN distinguirse mediante `tokenType` (con `sub`/`userId` para identificar al usuario logeado); los permisos por ruta NO DEBEN viajar en el JWT sino validarse desde base de datos. Un token GUEST NO DEBE sustituir a un token USER en rutas sin permiso asignado.
 - **BR-018**: La autorización DEBE validarse en el backend y NO DEBE depender únicamente de restricciones del frontend.
-- **BR-019**: Las contraseñas DEBEN almacenarse con hash seguro; los secretos JWT y de pagos NO DEBEN exponerse en la interfaz ni en el repositorio.
+- **BR-019**: Las contraseñas DEBEN almacenarse exclusivamente con Argon2id (memoria 64 MiB, 3 iteraciones, paralelismo 1, salt de 16 bytes y hash de 32 bytes) y cumplir la política de 12 a 128 caracteres. Los secretos JWT y de pagos NO DEBEN exponerse en la interfaz, en logs ni en el repositorio.
 - **BR-020**: NO SE DEBEN asociar automáticamente compras de invitado a una cuenta por coincidencia de correo electrónico.
 - **BR-021**: La transferencia de carrito de invitado a usuario durante inicio de sesión o registro DEBE recibir el JWT vigente mediante `Authorization: Bearer`, validar ambos tokens/identidades, asociar el carrito de invitado al usuario, revalidar precios y disponibilidad, e invalidar la identidad anónima anterior cuando corresponda.
 - **BR-022**: Si el usuario ya tenía un carrito y el carrito de invitado tiene productos, el carrito de invitado DEBE reemplazarlo sin confirmación visual previa; el inicio de sesión es la acción explícita y se DEBE mostrar el resultado. NO DEBEN combinarse automáticamente carritos distintos. Las líneas duplicadas dentro del carrito transferido DEBEN combinar cantidades. Las líneas no disponibles DEBEN retirarse e informarse. Un carrito de invitado vacío NO DEBE reemplazar el carrito del usuario.
@@ -523,7 +528,7 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 - **FR-015**: El usuario DEBE poder consultar y actualizar su perfil, administrar su carrito y consultar su historial y el detalle de sus compras.
 - **FR-016**: El sistema DEBE impedir el acceso a recursos de otros usuarios y validar la autorización en el backend.
 - **FR-017**: Los tokens GUEST y USER DEBEN distinguirse mediante `tokenType` (e incluir `sub`/`userId` en tokens USER); los permisos por ruta DEBEN almacenarse en base de datos y no viajar en el JWT. Un token GUEST NO DEBE sustituir a un token USER en rutas sin permiso asignado.
-- **FR-018**: Las contraseñas DEBEN almacenarse con hash seguro y los secretos de autenticación y pagos NO DEBEN exponerse.
+- **FR-018**: Las contraseñas DEBEN almacenarse exclusivamente con Argon2id y cumplir la política de 12 a 128 caracteres. Los secretos de autenticación y pagos NO DEBEN exponerse en la interfaz, en logs ni en el repositorio.
 - **FR-019**: El sistema NO DEBE asociar automáticamente compras de invitado a una cuenta por coincidencia de correo electrónico.
 - **FR-020**: El sistema DEBE transferir el carrito de invitado a la cuenta autenticada cuando llegue un JWT `GUEST` en `Authorization: Bearer` durante inicio de sesión o registro, validando ambos tokens/identidades, revalidando precios y disponibilidad, pasando el carrito `ACTIVE` previo del usuario a `REPLACED` solo si el carrito de invitado tiene productos, retirando las líneas no disponibles y combinando solo líneas duplicadas dentro del carrito transferido. Un carrito de invitado vacío NO DEBE reemplazar el del usuario. NO DEBE pedir confirmación visual previa.
 - **FR-021**: El sistema NO DEBE transferir automáticamente compras finalizadas ni historiales de invitado.
@@ -586,9 +591,9 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 
 ### Requisitos no funcionales
 
-- **NFR-001**: La aplicación DEBE aplicar buenas prácticas OWASP, validar entradas, proteger credenciales y evitar información sensible en logs.
-- **NFR-002**: La autenticación DEBE usar JWT de acceso con `tokenType` GUEST o USER, validación en backend y una política de expiración, renovación y revocación.
-- **NFR-003**: Los secretos JWT y de integración de pagos DEBEN mantenerse exclusivamente en variables de entorno o gestores de secretos.
+- **NFR-001**: La aplicación DEBE aplicar buenas prácticas OWASP, validar entradas con listas blancas, proteger credenciales, aplicar Helmet, CORS con allowlist, límites de cuerpo y errores genéricos sin información sensible.
+- **NFR-002**: La autenticación DEBE usar JWT con `tokenType` GUEST o USER, validación de `issuer`, `audience`, allowlist de algoritmo, expiración, renovación y revocación por `tokenVersion`. El token USER DEBE tener un TTL máximo de 15 minutos; el GUEST, 7 días.
+- **NFR-003**: Los secretos JWT y de integración de pagos DEBEN mantenerse exclusivamente en variables de entorno o gestores de secretos y NUNCA DEBEN incluirse en el repositorio, imágenes o logs.
 - **NFR-004**: La persistencia DEBE usar PostgreSQL y TypeORM, con operaciones consistentes para evitar la sobreventa.
 - **NFR-005**: El frontend DEBE ser responsive y mostrar mensajes claros de error, carga, vacío y confirmación.
 - **NFR-006**: La interfaz DEBE aplicar criterios básicos de accesibilidad: navegación por teclado, etiquetas claras y contraste legible.
@@ -598,6 +603,35 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 - **NFR-010**: La documentación funcional y técnica DEBE estar en español; los nombres técnicos, comandos y librerías pueden conservarse en inglés.
 - **NFR-011**: Los importes DEBEN gestionarse en pesos colombianos (COP) y en unidades menores para evitar errores de redondeo.
 - **NFR-012**: La aplicación DEBE evitar el almacenamiento de datos sensibles de tarjetas y delegar la captura segura al widget de Wompi.
+
+### Requisitos de seguridad
+
+Los requisitos SEC son obligatorios y complementan los NFR. Se validan en el backend y forman parte de los criterios de aceptación de las historias de identidad, checkout y pagos.
+
+- **SEC-001**: Las contraseñas DEBEN usar Argon2id con memoria `65536 KiB`, iteraciones `3`, paralelismo `1`, salt de `16` bytes y hash de `32` bytes. Los parámetros DEBEN ser configurables y validados al arranque.
+- **SEC-002**: La política de contraseñas DEBE aceptar entre `12` y `128` caracteres imprimibles y rechazar contraseñas comunes o filtradas. NO DEBEN imponerse reglas de composición que reduzcan la entropía.
+- **SEC-003**: La recuperación de contraseña DEBE usar un token aleatorio de al menos `32` bytes, almacenado solo como hash, de un solo uso y con expiración de `30` minutos. La solicitud y el canje DEBEN estar limitados por tasa y no DEBEN revelar si el correo existe.
+- **SEC-004**: El login DEBE limitar intentos por IP y por cuenta. Tras `5` intentos fallidos, la cuenta DEBE bloquearse temporalmente durante `15` minutos o aplicar un backoff equivalente.
+- **SEC-005**: Los JWT DEBEN validar `issuer`, `audience`, expiración y una allowlist de algoritmos (`HS256` o `RS256`). NO SE DEBE aceptar `alg: none` ni algoritmos no permitidos.
+- **SEC-006**: El token USER NO DEBE persistirse en `localStorage`; PUEDE mantenerse en memoria o `sessionStorage`. El token GUEST PUEDE persistirse en `localStorage` con expiración y bajo una CSP estricta. Ningún token DEBE viajar en la URL, en logs ni en mensajes de error.
+- **SEC-007**: El backend DEBE aplicar Helmet con CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` y HSTS en producción.
+- **SEC-008**: CORS DEBE usar una allowlist explícita de orígenes y NUNCA `*` con credenciales.
+- **SEC-009**: El cuerpo de las peticiones DEBE limitarse a `100 kb` por defecto; autenticación y webhook DEBEN tener límites específicos.
+- **SEC-010**: Los DTO DEBEN validarse con `class-validator` y `ValidationPipe` con `whitelist: true`, `forbidNonWhitelisted: true` y `transform: true`.
+- **SEC-011**: Los errores DEBEN devolver `{ code, message, details }` sin stack traces, rutas internas, SQL ni secretos. Los códigos `429` y `413` DEBEN estar soportados.
+- **SEC-012**: Se DEBE aplicar rate limiting por IP y por identidad: login `5`/minuto, registro `3`/hora, recuperación `3`/hora, checkout `10`/minuto y webhook `100`/minuto. Las respuestas `429` DEBEN incluir `Retry-After`.
+- **SEC-013**: El webhook DEBE validar el checksum de Wompi en tiempo constante antes de procesar el evento.
+- **SEC-014**: El webhook DEBE validar que `reference`, `amount_in_cents` y `currency` coincidan con la transacción y la orden almacenadas. Una discrepancia DEBE rechazarse y auditarse.
+- **SEC-015**: El webhook DEBE ser idempotente y resistente a replay; los eventos duplicados NO DEBEN duplicar efectos.
+- **SEC-016**: Los secretos de JWT, Wompi y base de datos NUNCA DEBEN exponerse en el frontend, repositorio, imágenes o logs.
+- **SEC-017**: Se DEBEN auditar registro, login exitoso/fallido, logout, cambio/restablecimiento de contraseña, bloqueo de cuenta, checkout, intentos de pago, webhooks y accesos denegados, sin PII ni secretos.
+- **SEC-018**: Cada petición DEBE tener un `correlationId` y logs estructurados sin contraseñas, tokens, PAN, CVV ni secretos.
+- **SEC-019**: Todo el tráfico DEBE usar HTTPS/TLS y HSTS en producción.
+- **SEC-020**: La base de datos NO DEBE estar expuesta públicamente y DEBE usar credenciales de mínimo privilegio.
+- **SEC-021**: Las dependencias e imágenes DEBEN escanearse en CI; las vulnerabilidades críticas DEBEN bloquear el despliegue.
+- **SEC-022**: Las pruebas DEBEN cubrir Argon2id, política de contraseñas, recuperación, bloqueo por intentos, JWT, rate limiting, CORS, límites de cuerpo, Helmet, errores genéricos, checksum, monto/moneda/referencia, replay e idempotencia.
+- **SEC-023**: Registro, login y recuperación DEBEN responder con mensajes genéricos para evitar enumeración de cuentas.
+- **SEC-024**: Cambiar o restablecer la contraseña DEBE incrementar `token_version` y revocar todas las sesiones anteriores.
 
 ### Entidades clave
 
@@ -670,6 +704,7 @@ Estas decisiones no cambian el comportamiento funcional ya aclarado. Deben resol
 3. **Rendimiento y accesibilidad**: métricas verificables de tiempo de respuesta y de accesibilidad, además de los criterios básicos ya definidos.
 4. **Mecanismo del proceso de entrega**: la planificación debe elegir cómo ejecutar el avance cada 30 minutos. El comportamiento ya está definido: en preparación, enviado y entregado.
 5. **Renovación del JWT de invitado**: la planificación debe elegir el mecanismo. El comportamiento ya está definido: 7 días, renovable con el uso mientras no haya expirado.
+6. **Seguridad**: los parámetros de Argon2id, los TTL de JWT, los límites de rate limiting y el almacenamiento de tokens quedan fijados en la Constitución y en los requisitos SEC.
 
 ## Supuestos
 
@@ -689,4 +724,6 @@ Estas decisiones no cambian el comportamiento funcional ya aclarado. Deben resol
 - En esta versión el total es solo el subtotal de productos. No hay costo de envío ni cargos base.
 - No se vinculan automáticamente compras anónimas a cuentas por coincidencia de correo electrónico.
 - Los datos iniciales se ejecutan en entornos de desarrollo y prueba, y deben ser seguros de reejecutar.
+- La seguridad se implementa con Argon2id, JWT endurecido, rate limiting, Helmet, CORS con allowlist, límites de cuerpo, validación estricta de DTO y auditoría, conforme a la Constitución y a los requisitos SEC.
+- La recuperación de contraseña forma parte del alcance inicial mediante token de un solo uso con expiración y sin enumeración de cuentas.
 - Cada intento de pago crea una transacción por el total de la compra. La referencia termina en `-1`, `-2` o `-3`. Hay tres intentos. El tercero rechazado deja la compra cancelada. El comprador no puede reabrir una compra abandonada. Un webhook válido de pago aprobado sí puede pasarla a aceptada.

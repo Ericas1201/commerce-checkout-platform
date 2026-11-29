@@ -26,7 +26,7 @@ Las decisiones de investigación están en [research.md](./research.md). El mode
 
 **Performance Goals**: Objetivo técnico de demostración, no SLA de negocio: p95 menor a 500 ms en catálogo y carrito sobre la instancia única. La prueba de checkouts concurrentes no debe sobrevender.
 
-**Constraints**: Secretos solo en el backend. Importes en centavos COP. Máximo tres intentos por compra. Reserva inicial de 30 minutos. JWT de invitado de 7 días, renovable con el uso. Sin microservicios, sin panel administrativo y sin reembolso automático.
+**Constraints**: Secretos solo en el backend. Importes en centavos COP. Máximo tres intentos por compra. Reserva inicial de 30 minutos. JWT de invitado de 7 días, renovable con el uso; JWT de usuario de 15 minutos. Contraseñas con Argon2id. Rate limiting, Helmet, CORS con allowlist, límites de cuerpo y validación estricta. Sin microservicios, sin panel administrativo y sin reembolso automático.
 
 **Scale/Scope**: Reto funcional de un comercio, decenas de usuarios concurrentes, un catálogo cargado por datos iniciales.
 
@@ -45,6 +45,7 @@ Las decisiones de investigación están en [research.md](./research.md). El mode
 | Despliegue AWS sencillo y económico | Pasa con la topología de [research.md](./research.md) |
 | Cargo base y envío | Alineado con la especificación: en esta versión no corresponden. El total es el subtotal de productos. No se inventan tarifas |
 | Sin CRUD administrativo ni microservicios | Pasa |
+| Seguridad OWASP, Argon2id, JWT endurecido, rate limiting, Helmet, CORS, auditoría y pruebas de seguridad | Pasa |
 
 ### Revisión posterior al diseño
 
@@ -94,6 +95,9 @@ backend/
 │   ├── shared/
 │   │   ├── result/
 │   │   ├── errors/
+│   │   ├── security/
+│   │   ├── audit/
+│   │   ├── config/
 │   │   └── database/
 │   └── modules/
 │       ├── catalog/
@@ -153,7 +157,7 @@ Las páginas usan PrimeVue y utilidades Tailwind. Los estilos de módulo viven e
 
 Vuex se divide en módulos de interfaz:
 
-- `session`: token vigente y tipo. El token también se guarda para sobrevivir la recarga; el carrito no se reconstruye desde ahí.
+- `session`: token vigente y tipo. El token USER se mantiene en memoria/`sessionStorage`; el GUEST se persiste en `localStorage` con expiración y CSP estricta. El carrito no se reconstruye desde ahí.
 - `cartView`: copia de lectura del último `GET /cart`, indicadores de carga y líneas omitidas en la transferencia.
 - `checkoutView`: paso visual del asistente y la cotización mostrada. No guarda PAN ni CVV.
 
@@ -184,14 +188,16 @@ Rutas: catálogo, detalle, carrito, checkout, resultado de pago, login, registro
 
 ## Seguridad y confiabilidad
 
-- Validación de DTO en el borde y reglas de negocio en los casos de uso.
-- JWT con `tokenType`. El backend autoriza el dueño de cada carrito y cada compra.
-- Contraseñas con bcrypt, factor 12.
-- Secretos en entorno o SSM. El repositorio no los contiene.
+- Validación de DTO en el borde con `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`) y reglas de negocio en los casos de uso.
+- JWT con `tokenType`, `issuer`, `audience`, allowlist de algoritmo (`HS256`/`RS256`) y `tokenVersion`; TTL USER 15 minutos y GUEST 7 días.
+- Contraseñas con Argon2id (memoria 64 MiB, 3 iteraciones, paralelismo 1, salt 16 bytes, hash 32 bytes), política de 12 a 128 caracteres, bloqueo temporal y recuperación con token de un solo uso.
+- Helmet con CSP y headers de seguridad; CORS con allowlist; body limit 100 kb; rate limiting por IP y por identidad; respuestas 429 con `Retry-After`.
+- Errores genéricos `{ code, message, details }` sin stack, SQL ni secretos; `413` para cuerpos excesivos.
+- Secretos en entorno o SSM. El repositorio no los contiene. `.env` fuera de git.
 - Transacciones de base de datos y bloqueo pesimista para reservar y descontar.
-- Idempotencia del webhook y descuento único con `inventory_deducted_at`.
-- Filtro de errores que no devuelve stack ni secretos.
-- Log de correlación sin cuerpos de tarjeta ni secretos de Wompi.
+- Idempotencia del webhook, validación de checksum en tiempo constante y validación de `reference`, `amount_in_cents` y `currency` contra la transacción.
+- Auditoría de eventos de identidad, checkout, pagos y webhooks; logs con `correlationId` sin PII ni secretos.
+- HTTPS/TLS, HSTS, PostgreSQL no expuesto, contenedores no root y escaneo de dependencias/imágenes.
 
 ## Pruebas
 
@@ -200,7 +206,8 @@ Jest, con umbral de cobertura superior al 80 % en cada proyecto.
 - **Unitarias**: casos de uso con puertos falsos. Transferencia de carrito, confirmación de precio, límite de intentos, pago tardío con y sin stock, deduplicación del webhook.
 - **Integración**: PostgreSQL real en Docker. Dos checkouts concurrentes del último unitario, vencimiento de reserva, referencias únicas y cierre de sesión.
 - **Contrato**: firma inválida del webhook y respuesta `409` sin `confirmPrice`.
-- **Frontend**: stores que no calculan el total, interceptor de renovación y estados vacíos de PrimeVue.
+- **Seguridad**: Argon2id, política de contraseñas, recuperación, bloqueo por intentos, JWT (issuer, audience, algoritmo, expiración, `tokenVersion`), rate limiting, CORS, body limits, Helmet, errores genéricos, checksum, monto/moneda/referencia, replay e idempotencia.
+- **Frontend**: stores que no calculan el total, interceptor de renovación, almacenamiento seguro de tokens y estados vacíos de PrimeVue.
 - **Fin a fin**, en el entorno de la guía: los escenarios de [quickstart.md](./quickstart.md). El navegador puede automatizarse después; no es una deuda de arquitectura.
 
 ## AWS
@@ -210,7 +217,10 @@ Comparación y recomendación en [research.md](./research.md).
 - SPA en S3, distribuida por CloudFront, con HTTPS.
 - Una EC2 pequeña ejecuta Docker Compose: API NestJS y PostgreSQL.
 - Proxy inverso en la misma instancia para el HTTPS del API y el health check.
-- Secretos fuera de la imagen.
+- Secretos fuera de la imagen, en SSM Parameter Store o variables de entorno de la instancia.
+- Security groups con PostgreSQL sin exposición pública y solo el API accesible por HTTPS.
+- HSTS, TLS y headers de seguridad en el proxy inverso.
+- Contenedores con usuario no root, sin secretos embebidos y con escaneo de imágenes en CI.
 - Logs de contenedor. CloudWatch queda opcional para no sumar costo fijo.
 - El webhook de Wompi apunta al API, no al bucket.
 
@@ -240,6 +250,9 @@ backend/
 │   ├── main.ts
 │   ├── app.module.ts
 │   ├── shared/
+│   │   ├── security/
+│   │   ├── audit/
+│   │   └── config/
 │   └── modules/
 │       ├── catalog/
 │       ├── identity/
@@ -267,7 +280,7 @@ docker-compose.yml
 
 Quedan cerradas en [research.md](./research.md) para poder partir en tareas:
 
-1. SKU aportado por la carga, patrón `^[A-Z0-9][A-Z0-9-]{2,31}$`.
+1. Seeder inicial desde `https://dummyjson.com/products?limit=30` con generación automática determinista de SKU (`^[A-Z0-9][A-Z0-9-]{2,31}$`) y stock inicial idempotente.
 2. Imágenes como URL, máximo 5, una principal, fallback local si no cargan.
 3. Renovación del invitado con un JWT nuevo en `X-Renewed-Access-Token` y revocación por `tokenVersion`.
 4. Scheduler interno para la entrega, con transición efectiva cada 30 minutos.

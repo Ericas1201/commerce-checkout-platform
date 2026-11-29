@@ -1,31 +1,32 @@
 <!--
 Informe de Impacto de Sincronización
-Cambio de versión: 2.2.0 → 2.3.0
+Cambio de versión: 2.3.0 → 2.4.0
 
 Secciones añadidas:
-- Catálogo de productos (SKU, Imágenes, Seeders y Escenarios de aceptación)
+- 8.1 Contraseñas y autenticación
+- 8.2 Sesiones y JWT
+- 8.3 Controles de abuso
+- 8.4 Seguridad de pagos Wompi
+- 8.5 Infraestructura y secretos
+- 8.6 Auditoría y monitoreo
+- 8.7 Pruebas de seguridad
 
 Secciones modificadas:
-- 5. Reglas de negocio (SKU e imágenes en la visualización del producto)
-- 7. Persistencia (imágenes de producto)
-- 9. Calidad y pruebas (pruebas de SKU, imágenes y seeders)
-- 10. Documentación y despliegue (historias de usuario del catálogo)
-- Modelo de dominio (Product con SKU único y ProductImage)
+- 8. Seguridad
+- 9. Calidad y pruebas
+- 11. Reglas de trabajo de los agentes de IA
+- Estrategia de autenticación (Argon2id, política de contraseñas y recuperación)
+- Integración con Wompi Widget Checkout Web (validación de monto, moneda y referencia)
 
 Principios modificados:
-- 5. Reglas de negocio
-- 7. Persistencia
+- 8. Seguridad
 - 9. Calidad y pruebas
-- 10. Documentación y despliegue
 
 Secciones eliminadas:
 - Ninguna.
 
 Decisiones pendientes para la especificación:
-- Formato, longitud y reglas de generación o validación del SKU.
-- Formatos de imagen permitidos, tamaño máximo y almacenamiento.
-- Criterio para definir o cambiar la imagen principal.
-- Alcance y entorno de ejecución de los seeders.
+- Ninguna. Los parámetros de Argon2id, los TTL de JWT y los límites de abuso quedan fijados en esta enmienda.
 
 TODOs pendientes:
 - Ninguno.
@@ -141,19 +142,69 @@ La persistencia del carrito DEBE cumplir la sección Persistencia del carrito.
 
 ### 8. Seguridad
 
-La aplicación DEBE aplicar buenas prácticas OWASP, incluyendo:
+La aplicación DEBE aplicar buenas prácticas OWASP y un enfoque de defensa en profundidad. La seguridad DEBE validarse en el backend; el frontend NO DEBE ser la única barrera.
 
-- Validar entradas.
-- Proteger credenciales mediante variables de entorno.
-- No almacenar datos sensibles de tarjetas.
-- No exponer secretos en el repositorio.
-- Evitar información sensible en logs.
-- Validar notificaciones de pago.
-- Utilizar HTTPS en despliegue.
+#### 8.1 Contraseñas y autenticación
 
-Los secretos JWT y de integración de pagos DEBEN mantenerse exclusivamente en variables de entorno o gestores de secretos. La autorización DEBE validarse en el backend y NO DEBE depender únicamente de restricciones del frontend.
+- Las contraseñas DEBEN almacenarse exclusivamente con **Argon2id** (nunca bcrypt, SHA-256 simple, MD5 ni texto plano).
+- Parámetros mínimos de Argon2id: memoria `64 MiB` (`65536 KiB`), iteraciones `3`, paralelismo `1`, salt aleatorio de `16` bytes y hash de `32` bytes. Los parámetros DEBEN ser configurables por entorno y validados al arranque.
+- La política de contraseñas DEBE exigir entre `12` y `128` caracteres, permitir todos los caracteres imprimibles y rechazar contraseñas comunes o filtradas. NO SE DEBEN imponer reglas de composición que reduzcan la entropía.
+- El registro, el login y la recuperación DEBEN responder con mensajes genéricos para evitar enumeración de cuentas.
+- El login DEBE limitar intentos por IP y por cuenta. Tras `5` intentos fallidos, la cuenta DEBE bloquearse temporalmente durante `15` minutos o aplicar un backoff equivalente.
+- La recuperación de contraseña DEBE usar un token aleatorio de al menos `32` bytes, almacenado solo como hash, de un solo uso, con expiración de `30` minutos. La solicitud y el canje DEBEN estar limitados por tasa y no DEBEN revelar si el correo existe.
+- Cambiar o restablecer la contraseña DEBE incrementar `token_version` para revocar todas las sesiones anteriores.
+- Las contraseñas y los tokens NUNCA DEBEN registrarse en logs, trazas, respuestas de error ni repositorios.
 
-La autenticación y la autorización DEBEN cumplir la sección Estrategia de autenticación.
+#### 8.2 Sesiones y JWT
+
+- Los JWT DEBEN validar `issuer`, `audience`, expiración y una allowlist de algoritmos (`HS256` o `RS256`); NUNCA SE DEBE aceptar `alg: none` ni algoritmos no permitidos.
+- Los tokens `USER` DEBEN tener un TTL máximo de `15` minutos. Los tokens `GUEST` DEBEN tener un TTL máximo de `7` días y renovarse solo con el uso mientras no hayan expirado.
+- La revocación DEBE usar `token_version` y DEBE aplicarse en cada petición autenticada.
+- El token `USER` NO DEBE persistirse en `localStorage`; PUEDE mantenerse en memoria o `sessionStorage`. El token `GUEST` PUEDE persistirse en `localStorage` con expiración y bajo una CSP estricta. Ningún token DEBE viajar en la URL, en logs ni en mensajes de error.
+- El backend DEBE aplicar `Helmet` con CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` y HSTS en producción.
+- CORS DEBE usar una allowlist explícita de orígenes; NUNCA SE DEBE usar `*` con credenciales.
+- El cuerpo de las peticiones DEBE limitarse a `100 kb` por defecto y las rutas de autenticación y webhook DEBEN tener límites específicos.
+- Los DTO DEBEN validarse con `class-validator` y `ValidationPipe` con `whitelist: true`, `forbidNonWhitelisted: true` y `transform: true`.
+- Los errores DEBEN devolver un cuerpo genérico `{ code, message, details }` sin stack traces, rutas internas, consultas SQL ni secretos.
+
+#### 8.3 Controles de abuso
+
+- Se DEBE aplicar rate limiting por IP y, cuando aplique, por cuenta o identificador de sesión.
+- Límites mínimos: login `5` por minuto por IP y `5` por cuenta; registro `3` por hora por IP; recuperación `3` por hora por IP y por correo; checkout `10` por minuto por identidad; webhook `100` por minuto por IP.
+- Las respuestas `429` DEBEN incluir `Retry-After` y NO DEBEN revelar información interna.
+- Se DEBE aplicar un límite de tamaño y tiempo de espera a las peticiones salientes hacia Wompi.
+- Los endpoints públicos y de autenticación DEBEN tener protección contra fuerza bruta, enumeración y abuso de recursos.
+
+#### 8.4 Seguridad de pagos Wompi
+
+- Wompi DEBE usarse exclusivamente en Sandbox/UAT Sandbox y mediante el Widget Checkout Web.
+- El backend DEBE validar el checksum del webhook en tiempo constante antes de procesar el evento.
+- El webhook DEBE validar que `reference`, `amount_in_cents` y `currency` coincidan exactamente con la transacción y la orden almacenadas. Una discrepancia DEBE rechazarse y auditarse.
+- El webhook DEBE ser idempotente y resistente a replay; los eventos duplicados NO DEBEN duplicar efectos.
+- La redirección del navegador NUNCA DEBE confirmar un pago. La confirmación DEBE provenir del webhook validado o de una verificación directa del backend contra Wompi.
+- Los secretos de integridad y eventos NUNCA DEBEN exponerse en el frontend, en logs ni en el repositorio.
+- El endpoint del webhook DEBE aceptar el cuerpo crudo necesario para verificar la firma, limitar su tamaño y estar excluido de la autenticación JWT.
+
+#### 8.5 Infraestructura y secretos
+
+- Todo el tráfico DEBE usar HTTPS/TLS. HSTS DEBE estar activo en producción.
+- Los secretos DEBEN gestionarse mediante variables de entorno o un gestor de secretos (SSM Parameter Store o equivalente). NO DEBEN incluirse en imágenes, repositorios, logs ni archivos `.env` versionados.
+- La base de datos NO DEBE estar expuesta públicamente. El acceso DEBE usar redes privadas, credenciales de mínimo privilegio y respaldos.
+- Los contenedores DEBEN ejecutarse con usuario no root, sistema de archivos de solo lectura cuando sea posible y sin secretos embebidos.
+- Las dependencias y las imágenes DEBEN escanearse en CI con `npm audit` y un escáner de contenedores (Trivy o equivalente). Las vulnerabilidades críticas DEBEN bloquear el despliegue.
+- El backend DEBE confiar en el proxy inverso solo desde redes conocidas y configurar `trust proxy` de forma explícita.
+
+#### 8.6 Auditoría y monitoreo
+
+- Se DEBEN auditar, como mínimo: registro, login exitoso y fallido, logout, cambio/restablecimiento de contraseña, bloqueo de cuenta, creación de checkout, intentos de pago, webhook recibido/validado/rechazado, cambios de estado de pago y accesos denegados.
+- Los registros de auditoría DEBEN incluir `correlationId`, tipo de actor, identificador no sensible, evento, resultado y timestamp. NO DEBEN incluir contraseñas, tokens, secretos, PAN, CVV ni PII innecesaria.
+- Se DEBE alertar sobre picos de login fallido, errores de firma de webhook, intentos de pago anómalos y errores 5xx.
+- La retención de auditoría DEBE ser configurable y no menor a `90` días.
+
+#### 8.7 Pruebas de seguridad
+
+- Las pruebas DEBEN cubrir Argon2id (parámetros y verificación), política de contraseñas, recuperación de contraseña, bloqueo por intentos, validación de JWT (firma, issuer, audience, algoritmo, expiración y revocación), rate limiting, CORS, límites de cuerpo, headers de Helmet, errores genéricos, validación de checksum, monto/moneda/referencia del webhook, replay e idempotencia.
+- Las pruebas de seguridad DEBEN formar parte del umbral de cobertura y DEBEN ejecutarse en CI.
 
 ### 9. Calidad y pruebas
 
@@ -184,6 +235,13 @@ Las pruebas DEBEN cubrir, como mínimo:
 - Integración simulada con Wompi.
 - Webhooks duplicados.
 - Reservas y liberación de inventario.
+- Hashing Argon2id y política de contraseñas.
+- Recuperación de contraseña y revocación de sesiones.
+- Rate limiting, CORS, límites de cuerpo y headers de seguridad.
+- Firma, monto, moneda y referencia del webhook, replay e idempotencia.
+- Validación de JWT (issuer, audience, algoritmo, expiración y tokenVersion).
+- Errores genéricos sin stack ni secretos.
+- Auditoría de eventos críticos.
 
 Una funcionalidad NO SE CONSIDERA terminada sin sus pruebas y criterios de aceptación verificados.
 
@@ -224,6 +282,8 @@ Los agentes de IA DEBEN:
 - Justificar cambios arquitectónicos.
 - Revisar criterios de aceptación antes de finalizar cada tarea.
 - Mantener la documentación actualizada.
+- No hardcodear secretos; usar variables de entorno o gestores de secretos.
+- Aplicar Argon2id y los controles de la sección 8 en toda implementación de autenticación, sesiones y pagos.
 
 ### 12. Restricciones de la prueba
 
@@ -265,6 +325,7 @@ La identidad de usuario representa una identidad asociada a un usuario registrad
 - Identificar el token mediante el claim tokenType = USER.
 - Implementar autenticación mediante Bearer Token.
 - Permitir consultar y actualizar el perfil propio.
+- Permitir cambiar la contraseña y recuperarla mediante un token de un solo uso.
 - Permitir administrar el carrito asociado al usuario.
 - Permitir consultar el historial de compras propias.
 - Permitir consultar el detalle y estado de las compras propias.
@@ -272,7 +333,7 @@ La identidad de usuario representa una identidad asociada a un usuario registrad
 
 La autenticación DEBE utilizar Guards de NestJS y validación de claims y permisos.
 
-Las contraseñas DEBEN almacenarse mediante hash seguro, nunca en texto plano.
+Las contraseñas DEBEN almacenarse exclusivamente con Argon2id, nunca en texto plano ni con algoritmos obsoletos. La política de contraseñas y la recuperación DEBEN cumplir la sección 8.1.
 
 Se DEBE implementar una estrategia de expiración, renovación y revocación de tokens.
 
@@ -490,4 +551,4 @@ Los seeders DEBEN respetar la unicidad de SKU y NO DEBEN duplicar productos al e
 - Las tecnologías y los principios definidos en esta Constitución NO DEBEN reemplazarse sin una enmienda aprobada conforme al procedimiento de versionado.
 - El Informe de Impacto de Sincronización al inicio de este archivo es material temporal de revisión y DEBE eliminarse antes de confirmar la Constitución enmendada.
 
-**Versión**: 2.3.0 | **Ratificada**: 2026-11-28 | **Última modificación**: 2026-11-28
+**Versión**: 2.4.0 | **Ratificada**: 2026-11-29 | **Última modificación**: 2026-11-29

@@ -11,8 +11,13 @@
 3. Comparar el SHA-256 con `checksum` en tiempo constante.
 4. Si no coincide, responder `401` y no modificar compras ni inventario.
 5. Si la referencia no existe, responder `200` y no modificar otras compras. El evento queda registrado como desconocido.
+6. Validar que `reference`, `amount_in_cents` y `currency` coincidan exactamente con la transacción y la orden almacenadas. Si no coinciden, responder `400` y auditar el rechazo.
+7. Rechazar el evento si la transacción ya está en un estado terminal incompatible o si el evento es un replay no idempotente.
+8. Limitar el cuerpo y la tasa del endpoint (`100/min` por IP) antes de procesar el evento.
 
 Una firma inválida no recibe `200`, para que un error de configuración sea visible. Un evento válido ya procesado sí recibe `200`.
+
+El endpoint recibe el cuerpo crudo necesario para verificar la firma, está excluido de la autenticación JWT y no registra secretos, checksums completos ni PII en logs.
 
 ## Idempotencia
 
