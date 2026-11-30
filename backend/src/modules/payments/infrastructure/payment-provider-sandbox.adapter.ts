@@ -3,9 +3,9 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   PaymentGatewayPort,
-  WompiTransactionQueryResult,
-  WompiWebhookEvent,
-  WompiWidgetParameters,
+  PaymentProviderTransactionQueryResult,
+  PaymentProviderWebhookEvent,
+  PaymentProviderWidgetParameters,
 } from '../application/ports/payment-gateway.port';
 
 export function sha256(value: string): string {
@@ -37,7 +37,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 @Injectable()
-export class WompiSandboxAdapter implements PaymentGatewayPort {
+export class PaymentProviderSandboxAdapter implements PaymentGatewayPort {
   private readonly publicKey: string;
   private readonly integritySecret: string;
   private readonly eventsSecret: string;
@@ -47,27 +47,27 @@ export class WompiSandboxAdapter implements PaymentGatewayPort {
 
   constructor(private readonly configService: ConfigService) {
     this.publicKey = this.configService.get<string>(
-      'WOMPI_PUBLIC_KEY',
+      'PAYMENT_PROVIDER_PUBLIC_KEY',
       'pub_stagtest_test',
     );
     this.integritySecret = this.configService.get<string>(
-      'WOMPI_INTEGRITY_SECRET',
+      'PAYMENT_PROVIDER_INTEGRITY_SECRET',
       'stagtest_integrity_test',
     );
     this.eventsSecret = this.configService.get<string>(
-      'WOMPI_EVENTS_SECRET',
+      'PAYMENT_PROVIDER_EVENTS_SECRET',
       'stagtest_events_test',
     );
     this.redirectUrl = this.configService.get<string>(
-      'WOMPI_REDIRECT_URL',
+      'PAYMENT_PROVIDER_REDIRECT_URL',
       'http://localhost:5173/checkout/result',
     );
     this.apiBaseUrl = this.configService.get<string>(
-      'WOMPI_API_BASE_URL',
+      'PAYMENT_PROVIDER_API_BASE_URL',
       'https://api-sandbox.co.uat.wompi.dev/v1',
     );
     this.privateKey = this.configService.get<string>(
-      'WOMPI_PRIVATE_KEY',
+      'PAYMENT_PROVIDER_PRIVATE_KEY',
       'prv_stagtest_test',
     );
   }
@@ -76,7 +76,7 @@ export class WompiSandboxAdapter implements PaymentGatewayPort {
     reference: string;
     amountInCents: number;
     currency: 'COP';
-  }): WompiWidgetParameters {
+  }): PaymentProviderWidgetParameters {
     const integrity = sha256(
       `${input.reference}${input.amountInCents}${input.currency}${this.integritySecret}`,
     );
@@ -114,7 +114,7 @@ export class WompiSandboxAdapter implements PaymentGatewayPort {
 
   parseWebhookEvent(
     payload: Record<string, unknown>,
-  ): WompiWebhookEvent | null {
+  ): PaymentProviderWebhookEvent | null {
     const data = (payload.data ?? {}) as Record<string, unknown>;
     const transaction = (data.transaction ?? data) as Record<string, unknown>;
 
@@ -141,7 +141,7 @@ export class WompiSandboxAdapter implements PaymentGatewayPort {
     }
 
     return {
-      status: rawStatus as WompiWebhookEvent['status'],
+      status: rawStatus as PaymentProviderWebhookEvent['status'],
       reference,
       transactionId: String(transaction.id ?? '') || undefined,
       amountInCents,
@@ -153,7 +153,7 @@ export class WompiSandboxAdapter implements PaymentGatewayPort {
 
   async getTransactionStatus(
     transactionIdOrReference: string,
-  ): Promise<WompiTransactionQueryResult> {
+  ): Promise<PaymentProviderTransactionQueryResult> {
     try {
       const response = await fetch(
         `${this.apiBaseUrl}/transactions/${encodeURIComponent(
@@ -187,7 +187,7 @@ export class WompiSandboxAdapter implements PaymentGatewayPort {
 
       return {
         status: allowedStatuses.includes(status)
-          ? (status as WompiTransactionQueryResult['status'])
+          ? (status as PaymentProviderTransactionQueryResult['status'])
           : 'NOT_FOUND',
         reference: String(transaction.reference ?? '') || undefined,
         transactionId: String(transaction.id ?? '') || undefined,

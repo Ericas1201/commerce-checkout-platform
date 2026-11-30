@@ -7,8 +7,9 @@ module.exports = {
   },
   testMatch: ['**/src/**/*.spec.ts'],
   moduleNameMapper: {
-    '^@/(.*)$': '<rootDir>/src/$1',
+    '\\.(svg)$': '<rootDir>/test/svgMock.cjs',
     '\\.(css|scss)$': '<rootDir>/test/styleMock.cjs',
+    '^@/(.*)$': '<rootDir>/src/$1',
   },
   setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
   collectCoverageFrom: ['src/**/*.{ts,vue}', '!src/main.ts', '!src/env.d.ts'],

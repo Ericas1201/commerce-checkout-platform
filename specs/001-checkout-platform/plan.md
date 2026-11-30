@@ -210,6 +210,23 @@ Jest, con umbral de cobertura superior al 80 % en cada proyecto.
 - **Frontend**: stores que no calculan el total, interceptor de renovación, almacenamiento seguro de tokens y estados vacíos de PrimeVue.
 - **Fin a fin**, en el entorno de la guía: los escenarios de [quickstart.md](./quickstart.md). El navegador puede automatizarse después; no es una deuda de arquitectura.
 
+## Estrategia de diseño responsive y Mobile First
+
+- **Enfoque Mobile First**: Los estilos se definen primero para el viewport de iPhone SE (2020) (375 × 667 px en orientación vertical) y luego se extienden a pantallas mayores usando media queries.
+- **Breakpoints centralizados**: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px) definidos en `tailwind.config.js` y reutilizados en todos los componentes PrimeVue y SCSS.
+- **Unidades relativas**: `rem` para fuentes, `em` para componentes anidados, `%` y `fr` para grids, `vw`/`vh` solo para dekorativos. Evitar `px` fijos excepto en íconos o border-radius mínimos.
+- **Flexbox y Grid**: Layouts basados en CSS Grid para contenedores principales y Flexbox alineación de items dentro de tarjetas y formularios.
+- **Imágenes adaptables**: `max-width: 100%; height: auto;` y `object-fit: cover;` en componentes `ProductImageFallback`. Se usará `srcset` si se requiere imágenes adicionales.
+- **Navegación responsive**: Menú hamburguesa en móvil (`primevue/menu` con `mode="overlay"`), drawer en tablets, barra horizontal en escritorio. Uso de `v-show`/`v-if` según ancho.
+- **Formularios en móviles**: Etiquetas arriba del input (`label` bloque), inputs con `min-width: 0` para evitar desbordamiento, grupos con `space-y-2`, botones táctiles con `min-height: 44px` y `min-width: 44px`. `::placeholder` con contraste adecuado.
+- **Tablas responsive**: En móviles, tablas se envuelven en `overflow-x: auto` y se ocultan columnas no esenciales mediante `hidden` class en `md:`. En escritorio se muestra el layout completo.
+- **Modales, diálogos y overlays**: `primevue/dialog` y `primevue/overlaypanel` deben tener `maximized` desactivado en móviles y `width: 90vw` y `max-height: 80vh`. Cierre con `Esc` y overlay tap‑to‑close.
+- **Botones y áreas táctiles**: `min-height: 44px; min-width: 44px; padding: .5rem 1rem;`; uso de `cursor: pointer` y `touch-action: manipulation` para evitar zoom accidental.
+- **Teclado virtual**: `meta viewport` `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, `focus` events con `scrollIntoView()`, `input` con `autocomplete` y `spellcheck="false"` donde corresponda. Evitar `position: fixed` que cubra el teclado.
+- **Orientación vertical y horizontal**: Diseño que se adapte cambiando `flex-direction` a `column` en móvil y `row` en escritorio; pruebas en ambos orientaciones.
+
+Estos lineamientos se aplicarán en todos los componentes de `frontend/src/modules/` y `frontend/src/shared/components/`, utilizando exclusivamente Tailwind CSS, PrimeVue 4 y SCSS SMACSS según la Constitución.
+
 ## AWS
 
 Comparación y recomendación en [research.md](./research.md).

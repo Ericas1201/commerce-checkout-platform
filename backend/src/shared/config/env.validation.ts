@@ -14,12 +14,12 @@ const REQUIRED_AFTER_NORMALIZE = [
   'PAYMENT_WAIT_MINUTES',
   'SEED_PRODUCTS_URL',
   'SEED_PRICE_MULTIPLIER_COP',
-  'WOMPI_API_BASE_URL',
-  'WOMPI_PUBLIC_KEY',
-  'WOMPI_PRIVATE_KEY',
-  'WOMPI_INTEGRITY_SECRET',
-  'WOMPI_EVENTS_SECRET',
-  'WOMPI_REDIRECT_URL',
+  'PAYMENT_PROVIDER_API_BASE_URL',
+  'PAYMENT_PROVIDER_PUBLIC_KEY',
+  'PAYMENT_PROVIDER_PRIVATE_KEY',
+  'PAYMENT_PROVIDER_INTEGRITY_SECRET',
+  'PAYMENT_PROVIDER_EVENTS_SECRET',
+  'PAYMENT_PROVIDER_REDIRECT_URL',
   'CORS_ORIGINS',
   'ARGON2_MEMORY_KIB',
   'ARGON2_TIME_COST',
@@ -46,13 +46,13 @@ const TEST_DEFAULTS: Record<string, string> = {
   RESERVATION_MINUTES: '30',
   PAYMENT_WAIT_MINUTES: '5',
   SEED_PRODUCTS_URL: 'https://dummyjson.com/products?limit=30',
-  SEED_PRICE_MULTIPLIER_COP: '400000',
-  WOMPI_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
-  WOMPI_PUBLIC_KEY: 'pub_stagtest_test',
-  WOMPI_PRIVATE_KEY: 'prv_stagtest_test',
-  WOMPI_INTEGRITY_SECRET: 'stagtest_integrity_test',
-  WOMPI_EVENTS_SECRET: 'stagtest_events_test',
-  WOMPI_REDIRECT_URL: 'http://localhost:5173/checkout/result',
+  SEED_PRICE_MULTIPLIER_COP: '100000',
+  PAYMENT_PROVIDER_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
+  PAYMENT_PROVIDER_PUBLIC_KEY: 'pub_stagtest_test',
+  PAYMENT_PROVIDER_PRIVATE_KEY: 'prv_stagtest_test',
+  PAYMENT_PROVIDER_INTEGRITY_SECRET: 'stagtest_integrity_test',
+  PAYMENT_PROVIDER_EVENTS_SECRET: 'stagtest_events_test',
+  PAYMENT_PROVIDER_REDIRECT_URL: 'http://localhost:5173/checkout/result',
   CORS_ORIGINS: 'http://localhost:5173',
   ARGON2_MEMORY_KIB: '65536',
   ARGON2_TIME_COST: '3',
@@ -104,8 +104,11 @@ export function validateEnv(
   assertPositiveInteger(env.ARGON2_HASH_LENGTH, 'ARGON2_HASH_LENGTH');
   assertPositiveInteger(env.ARGON2_SALT_LENGTH, 'ARGON2_SALT_LENGTH');
   assertHttpsUrl(env.SEED_PRODUCTS_URL, 'SEED_PRODUCTS_URL');
-  assertWompiBaseUrl(env.WOMPI_API_BASE_URL);
-  assertHttpUrl(env.WOMPI_REDIRECT_URL, 'WOMPI_REDIRECT_URL');
+  assertPaymentProviderBaseUrl(env.PAYMENT_PROVIDER_API_BASE_URL);
+  assertHttpUrl(
+    env.PAYMENT_PROVIDER_REDIRECT_URL,
+    'PAYMENT_PROVIDER_REDIRECT_URL',
+  );
   assertDatabaseUrl(env.DATABASE_URL);
   assertCors(env.CORS_ORIGINS);
 
@@ -194,14 +197,16 @@ function assertHttpUrl(value: unknown, name: string): void {
   }
 }
 
-function assertWompiBaseUrl(value: unknown): void {
+function assertPaymentProviderBaseUrl(value: unknown): void {
   const url = String(value);
   if (!url.startsWith('https://')) {
-    throw new Error('WOMPI_API_BASE_URL debe usar HTTPS');
+    throw new Error('PAYMENT_PROVIDER_API_BASE_URL debe usar HTTPS');
   }
 
   if (!url.includes('sandbox')) {
-    throw new Error('WOMPI_API_BASE_URL debe apuntar al sandbox de Wompi');
+    throw new Error(
+      'PAYMENT_PROVIDER_API_BASE_URL debe apuntar al sandbox de PaymentProvider',
+    );
   }
 }
 

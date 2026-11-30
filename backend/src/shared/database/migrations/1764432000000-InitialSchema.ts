@@ -217,7 +217,7 @@ const UP_STATEMENTS = [
     "amount_cents" integer NOT NULL,
     "currency" text NOT NULL DEFAULT 'COP',
     "status" text NOT NULL,
-    "wompi_transaction_id" text,
+    "payment_provider_transaction_id" text,
     "integrity_signature" text,
     "closed_by_customer" boolean NOT NULL DEFAULT false,
     "last_verified_at" timestamptz,
@@ -230,7 +230,7 @@ const UP_STATEMENTS = [
     CONSTRAINT "CHK_payment_transactions_currency" CHECK ("currency" = 'COP'),
     CONSTRAINT "CHK_payment_transactions_amount" CHECK ("amount_cents" > 0)
   )`,
-  `CREATE UNIQUE INDEX "UQ_payment_transactions_wompi" ON "payment_transactions" ("wompi_transaction_id") WHERE "wompi_transaction_id" IS NOT NULL`,
+  `CREATE UNIQUE INDEX "UQ_payment_transactions_payment_provider" ON "payment_transactions" ("payment_provider_transaction_id") WHERE "payment_provider_transaction_id" IS NOT NULL`,
   `CREATE TABLE "webhook_receipts" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "dedup_key" text NOT NULL,

@@ -162,7 +162,7 @@ export async function seedCatalogAndInventory(
     'https://dummyjson.com/products?limit=30';
   const multiplier =
     options.priceMultiplierCop ??
-    Number(process.env.SEED_PRICE_MULTIPLIER_COP ?? 400000);
+    Number(process.env.SEED_PRICE_MULTIPLIER_COP ?? 100000);
 
   const rawProducts =
     options.productsOverride ?? (await fetchDummyJsonProducts(seedUrl));

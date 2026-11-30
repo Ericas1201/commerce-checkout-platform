@@ -32,7 +32,7 @@ describe('Payment Persistence Adapters', () => {
       entity.amountCents = 100000;
       entity.currency = 'COP';
       entity.status = 'PENDING';
-      entity.wompiTransactionId = null;
+      entity.paymentProviderTransactionId = null;
       entity.integritySignature = 'hash';
       entity.closedByCustomer = false;
       entity.lastVerifiedAt = null;
@@ -86,7 +86,7 @@ describe('Payment Persistence Adapters', () => {
     });
 
     it('detecta dedup_key existente y guarda recibo seguro', async () => {
-      const dedupKey = 'wompi-tx-1:APPROVED:1764420000';
+      const dedupKey = 'payment-provider-tx-1:APPROVED:1764420000';
 
       (mockRepo.count as jest.Mock)
         .mockResolvedValueOnce(1)

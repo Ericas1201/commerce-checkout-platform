@@ -11,10 +11,14 @@ import { TimestampedEntity } from '../../../../shared/database/timestamped.entit
 @Entity('payment_transactions')
 @Unique('UQ_payment_transactions_order_attempt', ['orderId', 'attemptNumber'])
 @Unique('UQ_payment_transactions_reference', ['reference'])
-@Index('UQ_payment_transactions_wompi', ['wompiTransactionId'], {
-  unique: true,
-  where: `"wompi_transaction_id" IS NOT NULL`,
-})
+@Index(
+  'UQ_payment_transactions_payment_provider',
+  ['paymentProviderTransactionId'],
+  {
+    unique: true,
+    where: `"payment_provider_transaction_id" IS NOT NULL`,
+  },
+)
 @Check('CHK_payment_transactions_attempt', `"attempt_number" IN (1, 2, 3)`)
 @Check(
   'CHK_payment_transactions_status',
@@ -44,8 +48,12 @@ export class PaymentTransactionEntity extends TimestampedEntity {
   @Column({ type: 'text' })
   status!: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
-  @Column({ name: 'wompi_transaction_id', type: 'text', nullable: true })
-  wompiTransactionId!: string | null;
+  @Column({
+    name: 'payment_provider_transaction_id',
+    type: 'text',
+    nullable: true,
+  })
+  paymentProviderTransactionId!: string | null;
 
   @Column({ name: 'integrity_signature', type: 'text', nullable: true })
   integritySignature!: string | null;

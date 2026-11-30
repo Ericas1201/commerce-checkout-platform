@@ -1,15 +1,15 @@
 import { createHash } from 'crypto';
 import { ConfigService } from '@nestjs/config';
-import { WompiSandboxAdapter } from './wompi-sandbox.adapter';
+import { PaymentProviderSandboxAdapter } from './payment-provider-sandbox.adapter';
 
-describe('WompiSandboxAdapter', () => {
+describe('PaymentProviderSandboxAdapter', () => {
   const configValues: Record<string, string> = {
-    WOMPI_PUBLIC_KEY: 'pub_test_public_key',
-    WOMPI_INTEGRITY_SECRET: 'integrity-secret-test',
-    WOMPI_EVENTS_SECRET: 'events-secret-test',
-    WOMPI_REDIRECT_URL: 'http://localhost:5173/checkout/result',
-    WOMPI_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
-    WOMPI_PRIVATE_KEY: 'prv_test_private_key',
+    PAYMENT_PROVIDER_PUBLIC_KEY: 'pub_test_public_key',
+    PAYMENT_PROVIDER_INTEGRITY_SECRET: 'integrity-secret-test',
+    PAYMENT_PROVIDER_EVENTS_SECRET: 'events-secret-test',
+    PAYMENT_PROVIDER_REDIRECT_URL: 'http://localhost:5173/checkout/result',
+    PAYMENT_PROVIDER_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
+    PAYMENT_PROVIDER_PRIVATE_KEY: 'prv_test_private_key',
   };
 
   const configService = {
@@ -18,7 +18,7 @@ describe('WompiSandboxAdapter', () => {
     ),
   } as unknown as ConfigService;
 
-  const adapter = new WompiSandboxAdapter(configService);
+  const adapter = new PaymentProviderSandboxAdapter(configService);
 
   afterEach(() => {
     jest.restoreAllMocks();
@@ -33,7 +33,7 @@ describe('WompiSandboxAdapter', () => {
 
     const expectedSignature = createHash('sha256')
       .update(
-        `ORD-20261129-0001-1-1100000COP${configValues.WOMPI_INTEGRITY_SECRET}`,
+        `ORD-20261129-0001-1-1100000COP${configValues.PAYMENT_PROVIDER_INTEGRITY_SECRET}`,
       )
       .digest('hex');
 
@@ -47,10 +47,10 @@ describe('WompiSandboxAdapter', () => {
     });
 
     expect(JSON.stringify(params)).not.toContain(
-      configValues.WOMPI_INTEGRITY_SECRET,
+      configValues.PAYMENT_PROVIDER_INTEGRITY_SECRET,
     );
     expect(JSON.stringify(params)).not.toContain(
-      configValues.WOMPI_PRIVATE_KEY,
+      configValues.PAYMENT_PROVIDER_PRIVATE_KEY,
     );
   });
 
@@ -70,7 +70,9 @@ describe('WompiSandboxAdapter', () => {
     const rawBody = JSON.stringify(payload);
     const canonicalData = 'tx-123ORD-20261129-0001-1-1APPROVED100000COP';
     const checksum = createHash('sha256')
-      .update(`${canonicalData}1764420000${configValues.WOMPI_EVENTS_SECRET}`)
+      .update(
+        `${canonicalData}1764420000${configValues.PAYMENT_PROVIDER_EVENTS_SECRET}`,
+      )
       .digest('hex');
 
     expect(
@@ -84,7 +86,7 @@ describe('WompiSandboxAdapter', () => {
     );
   });
 
-  it('parsea eventos Wompi con datos anidados y rechaza payloads inválidos', () => {
+  it('parsea eventos PaymentProvider con datos anidados y rechaza payloads inválidos', () => {
     const event = adapter.parseWebhookEvent({
       data: {
         transaction: {
@@ -111,7 +113,7 @@ describe('WompiSandboxAdapter', () => {
     ).toBeNull();
   });
 
-  it('consulta directa a Wompi Sandbox con mock HTTP', async () => {
+  it('consulta directa a PaymentProvider Sandbox con mock HTTP', async () => {
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -131,7 +133,7 @@ describe('WompiSandboxAdapter', () => {
       expect.stringContaining('/transactions/tx-123'),
       expect.objectContaining({
         headers: expect.objectContaining({
-          Authorization: `Bearer ${configValues.WOMPI_PRIVATE_KEY}`,
+          Authorization: `Bearer ${configValues.PAYMENT_PROVIDER_PRIVATE_KEY}`,
         }),
       }),
     );

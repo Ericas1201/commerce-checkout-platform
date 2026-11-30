@@ -8,6 +8,8 @@ export interface CheckoutQuoteItemOutput {
   productId: string;
   sku: string;
   name: string;
+  productDescription: string;
+  productMainImageUrl: string | null;
   quantity: number;
   unitPriceCents: number;
   referencePriceCents: number;
@@ -63,6 +65,8 @@ export class CreateCheckoutQuoteUseCase {
         productId: item.productId,
         sku: item.sku,
         name: item.name,
+        productDescription: item.productDescription,
+        productMainImageUrl: item.productMainImageUrl,
         quantity: item.quantity,
         unitPriceCents: item.currentUnitPriceCents,
         referencePriceCents: item.referencePriceCents,

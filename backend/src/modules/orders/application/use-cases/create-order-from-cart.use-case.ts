@@ -207,28 +207,31 @@ export class CreateOrderFromCartUseCase {
         });
 
         const savedOrder = await this.orderRepository.save(order, manager);
-        await this.orderRepository.saveItems(
-          quote.items.map(
-            (item) =>
-              new OrderItem({
-                orderId: savedOrder.id!,
-                productId: item.productId,
-                sku: item.sku,
-                productName: item.name,
-                productDescription: item.name,
-                productMainImageUrl: null,
-                quantity: item.quantity,
-                unitPriceCents: item.unitPriceCents,
-                createdAt: now,
-                updatedAt: now,
-              }),
-          ),
-          manager,
+        const orderItems = quote.items.map(
+          (item) =>
+            new OrderItem({
+              orderId: savedOrder.id!,
+              productId: item.productId,
+              sku: item.sku,
+              productName: item.name,
+              productDescription: item.productDescription,
+              productMainImageUrl: item.productMainImageUrl,
+              quantity: item.quantity,
+              unitPriceCents: item.unitPriceCents,
+              createdAt: now,
+              updatedAt: now,
+            }),
         );
+        await this.orderRepository.saveItems(orderItems, manager);
+
+        const orderWithItems = new Order({
+          ...savedOrder,
+          items: orderItems,
+        });
 
         await this.reserveInventoryUseCase.executeInManager(
           {
-            orderId: savedOrder.id!,
+            orderId: orderWithItems.id!,
             items: quote.items.map((item) => ({
               productId: item.productId,
               quantity: item.quantity,
@@ -243,7 +246,7 @@ export class CreateOrderFromCartUseCase {
 
         const paymentAttempt = await this.paymentAttemptPort.createAttempt(
           {
-            orderId: savedOrder.id!,
+            orderId: orderWithItems.id!,
             orderCode: code,
             amountInCents: quote.totalCents,
             currency: 'COP',
@@ -253,15 +256,15 @@ export class CreateOrderFromCartUseCase {
         );
 
         const guestOrderToken =
-          input.ownerType === 'GUEST' && savedOrder.guestAccessExpiresAt
+          input.ownerType === 'GUEST' && orderWithItems.guestAccessExpiresAt
             ? this.guestOrderTokenService.generate({
-                orderId: savedOrder.id!,
-                expiresAt: savedOrder.guestAccessExpiresAt,
+                orderId: orderWithItems.id!,
+                expiresAt: orderWithItems.guestAccessExpiresAt,
               })
             : null;
 
         return {
-          order: savedOrder,
+          order: orderWithItems,
           paymentAttempt,
           guestOrderToken,
           quote,

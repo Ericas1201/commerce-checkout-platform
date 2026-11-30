@@ -88,6 +88,7 @@ import { UserEntity } from './infrastructure/persistence/user.entity';
     JwtPermissionsGuard,
   ],
   exports: [
+    CLOCK_PORT,
     USER_REPOSITORY_PORT,
     GUEST_SESSION_REPOSITORY_PORT,
     CUSTOMER_REPOSITORY_PORT,

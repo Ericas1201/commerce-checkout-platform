@@ -15,7 +15,7 @@ import {
   ClosePaymentAttemptUseCase,
   CreateInitialPaymentAttemptUseCase,
   ProcessPaymentResultUseCase,
-  ProcessWompiWebhookUseCase,
+  ProcessPaymentProviderWebhookUseCase,
   RetryPaymentAttemptUseCase,
   VerifyPaymentStatusUseCase,
 } from './application/use-cases';
@@ -23,12 +23,12 @@ import { DeliveryCreationAdapter } from '../deliveries/infrastructure/adapters/d
 import { NoopDeliveryCreationAdapter } from './infrastructure/adapters/noop-delivery-creation.adapter';
 import { TypeOrmPaymentTransactionRepository } from './infrastructure/adapters/typeorm-payment-transaction.repository';
 import { TypeOrmWebhookReceiptRepository } from './infrastructure/adapters/typeorm-webhook-receipt.repository';
-import { WompiPaymentAttemptAdapter } from './infrastructure/adapters/wompi-payment-attempt.adapter';
-import { WompiSandboxAdapter } from './infrastructure/wompi-sandbox.adapter';
+import { PaymentProviderAttemptAdapter } from './infrastructure/adapters/payment-provider-attempt.adapter';
+import { PaymentProviderSandboxAdapter } from './infrastructure/payment-provider-sandbox.adapter';
 import { PaymentTransactionEntity } from './infrastructure/persistence/payment-transaction.entity';
 import { WebhookReceiptEntity } from './infrastructure/persistence/webhook-receipt.entity';
 import { PaymentsController } from './presentation/controllers/payments.controller';
-import { WompiWebhookController } from './presentation/controllers/wompi-webhook.controller';
+import { PaymentProviderWebhookController } from './presentation/controllers/payment-provider-webhook.controller';
 
 @Module({
   imports: [
@@ -39,7 +39,7 @@ import { WompiWebhookController } from './presentation/controllers/wompi-webhook
     InventoryModule,
     forwardRef(() => DeliveriesModule),
   ],
-  controllers: [PaymentsController, WompiWebhookController],
+  controllers: [PaymentsController, PaymentProviderWebhookController],
   providers: [
     {
       provide: CLOCK_PORT,
@@ -51,7 +51,7 @@ import { WompiWebhookController } from './presentation/controllers/wompi-webhook
     },
     {
       provide: PAYMENT_GATEWAY_PORT,
-      useClass: WompiSandboxAdapter,
+      useClass: PaymentProviderSandboxAdapter,
     },
     {
       provide: PAYMENT_TRANSACTION_REPOSITORY_PORT,
@@ -63,13 +63,13 @@ import { WompiWebhookController } from './presentation/controllers/wompi-webhook
     },
     TypeOrmPaymentTransactionRepository,
     TypeOrmWebhookReceiptRepository,
-    WompiSandboxAdapter,
-    WompiPaymentAttemptAdapter,
+    PaymentProviderSandboxAdapter,
+    PaymentProviderAttemptAdapter,
     NoopDeliveryCreationAdapter,
     CreateInitialPaymentAttemptUseCase,
     RetryPaymentAttemptUseCase,
     ProcessPaymentResultUseCase,
-    ProcessWompiWebhookUseCase,
+    ProcessPaymentProviderWebhookUseCase,
     ClosePaymentAttemptUseCase,
     VerifyPaymentStatusUseCase,
   ],
@@ -80,11 +80,11 @@ import { WompiWebhookController } from './presentation/controllers/wompi-webhook
     TypeOrmPaymentTransactionRepository,
     TypeOrmWebhookReceiptRepository,
     DELIVERY_CREATION_PORT,
-    WompiPaymentAttemptAdapter,
+    PaymentProviderAttemptAdapter,
     CreateInitialPaymentAttemptUseCase,
     RetryPaymentAttemptUseCase,
     ProcessPaymentResultUseCase,
-    ProcessWompiWebhookUseCase,
+    ProcessPaymentProviderWebhookUseCase,
     ClosePaymentAttemptUseCase,
     VerifyPaymentStatusUseCase,
   ],

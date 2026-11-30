@@ -12,10 +12,11 @@ import {
   type PaymentTransactionRepositoryPort,
 } from '../../application/ports/payment-transaction-repository.port';
 import { Inject, Injectable } from '@nestjs/common';
+import { EntityManager } from 'typeorm';
 import { PaymentTransaction } from '../../domain/payment-transaction';
 
 @Injectable()
-export class WompiPaymentAttemptAdapter implements PaymentAttemptPort {
+export class PaymentProviderAttemptAdapter implements PaymentAttemptPort {
   constructor(
     @Inject(PAYMENT_GATEWAY_PORT)
     private readonly gateway: PaymentGatewayPort,
@@ -25,6 +26,7 @@ export class WompiPaymentAttemptAdapter implements PaymentAttemptPort {
 
   async createAttempt(
     input: PaymentAttemptInput,
+    manager?: EntityManager,
   ): Promise<PaymentAttemptOutput> {
     const reference = `${input.orderCode}-${input.attemptNumber}`;
     const widgetParameters = this.gateway.createWidgetParameters({
@@ -43,7 +45,7 @@ export class WompiPaymentAttemptAdapter implements PaymentAttemptPort {
       integritySignature: widgetParameters.signature.integrity,
     });
 
-    const saved = await this.transactionRepository.save(transaction);
+    const saved = await this.transactionRepository.save(transaction, manager);
 
     return {
       id: saved.id!,

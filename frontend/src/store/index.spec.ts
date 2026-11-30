@@ -6,6 +6,10 @@ describe("store", () => {
     expect(store.state.session).toEqual({ token: "token", type: "GUEST" });
 
     store.commit("clearSession");
-    expect(store.state.session).toEqual({ token: null, type: null });
+    expect(store.state.session).toEqual({
+      token: null,
+      type: null,
+      expiresAt: null,
+    });
   });
 });

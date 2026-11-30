@@ -72,7 +72,7 @@ describe('Payment Attempts (T046)', () => {
       findByOrderId: jest.fn().mockResolvedValue([]),
       findPendingByOrder: jest.fn(),
       findByReference: jest.fn(),
-      findByWompiTransactionId: jest.fn(),
+      findByPaymentProviderTransactionId: jest.fn(),
       countByOrder: jest.fn(),
       save: jest.fn(),
     };

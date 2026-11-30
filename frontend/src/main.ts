@@ -2,7 +2,7 @@ import { createApp } from "vue";
 import PrimeVue from "primevue/config";
 import Aura from "@primeuix/themes/aura";
 import App from "./App.vue";
-import router from "./router";
+import router from "./app/router";
 import { store } from "./store";
 import "./style.css";
 import "./shared/styles/main.scss";

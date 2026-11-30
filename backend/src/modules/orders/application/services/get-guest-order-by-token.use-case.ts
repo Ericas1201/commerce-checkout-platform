@@ -52,7 +52,7 @@ export class GetGuestOrderByTokenUseCase {
 
     return this.getOrderStatus.execute({
       orderId: order.id!,
-      ownerId: order.id!,
+      ownerId: order.ownerId,
       ownerType: 'GUEST',
     });
   }

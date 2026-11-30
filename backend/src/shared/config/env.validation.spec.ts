@@ -33,7 +33,7 @@ describe('validateEnv', () => {
     expect(env.CORS_ORIGINS).toBe('http://localhost:5173');
   });
 
-  it('rechaza algoritmo, secreto corto, CORS abierto y Wompi fuera de sandbox', () => {
+  it('rechaza algoritmo, secreto corto, CORS abierto y PaymentProvider fuera de sandbox', () => {
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
@@ -58,16 +58,18 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
-        WOMPI_API_BASE_URL: 'http://sandbox.wompi.co/v1',
+        PAYMENT_PROVIDER_API_BASE_URL: 'http://sandbox.wompi.co/v1',
       }),
-    ).toThrow('WOMPI_API_BASE_URL debe usar HTTPS');
+    ).toThrow('PAYMENT_PROVIDER_API_BASE_URL debe usar HTTPS');
 
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
-        WOMPI_API_BASE_URL: 'https://production.wompi.co/v1',
+        PAYMENT_PROVIDER_API_BASE_URL: 'https://production.wompi.co/v1',
       }),
-    ).toThrow('WOMPI_API_BASE_URL debe apuntar al sandbox de Wompi');
+    ).toThrow(
+      'PAYMENT_PROVIDER_API_BASE_URL debe apuntar al sandbox de PaymentProvider',
+    );
 
     expect(() => validateEnv({ ...validDevelopmentEnv(), PORT: '0' })).toThrow(
       'PORT debe ser un entero entre 1 y 65535',
@@ -84,9 +86,9 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
-        WOMPI_REDIRECT_URL: 'ftp://local',
+        PAYMENT_PROVIDER_REDIRECT_URL: 'ftp://local',
       }),
-    ).toThrow('WOMPI_REDIRECT_URL debe ser una URL HTTP(S)');
+    ).toThrow('PAYMENT_PROVIDER_REDIRECT_URL debe ser una URL HTTP(S)');
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
@@ -127,12 +129,12 @@ function validDevelopmentEnv(): Record<string, string> {
     PAYMENT_WAIT_MINUTES: '5',
     SEED_PRODUCTS_URL: 'https://dummyjson.com/products?limit=30',
     SEED_PRICE_MULTIPLIER_COP: '400000',
-    WOMPI_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
-    WOMPI_PUBLIC_KEY: 'pub_stagtest_replace_me',
-    WOMPI_PRIVATE_KEY: 'prv_stagtest_replace_me',
-    WOMPI_INTEGRITY_SECRET: 'stagtest_integrity_replace_me',
-    WOMPI_EVENTS_SECRET: 'stagtest_events_replace_me',
-    WOMPI_REDIRECT_URL: 'http://localhost:5173/checkout/result',
+    PAYMENT_PROVIDER_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
+    PAYMENT_PROVIDER_PUBLIC_KEY: 'pub_stagtest_replace_me',
+    PAYMENT_PROVIDER_PRIVATE_KEY: 'prv_stagtest_replace_me',
+    PAYMENT_PROVIDER_INTEGRITY_SECRET: 'stagtest_integrity_replace_me',
+    PAYMENT_PROVIDER_EVENTS_SECRET: 'stagtest_events_replace_me',
+    PAYMENT_PROVIDER_REDIRECT_URL: 'http://localhost:5173/checkout/result',
     CORS_ORIGINS: 'http://localhost:5173',
     ARGON2_MEMORY_KIB: '65536',
     ARGON2_TIME_COST: '3',

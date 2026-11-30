@@ -83,7 +83,7 @@ describe('Payment result processing, close and verify (T047)', () => {
       findByOrderId: jest.fn(),
       findPendingByOrder: jest.fn(),
       findByReference: jest.fn(),
-      findByWompiTransactionId: jest.fn(),
+      findByPaymentProviderTransactionId: jest.fn(),
       countByOrder: jest.fn(),
       save: jest.fn().mockImplementation(async (tx) => tx),
     };
@@ -149,7 +149,7 @@ describe('Payment result processing, close and verify (T047)', () => {
       getTransactionStatus: jest.fn().mockResolvedValue({
         status: 'APPROVED',
         reference: 'ORD-20261129-0001-1-1',
-        transactionId: 'wompi-tx-1',
+        transactionId: 'payment-provider-tx-1',
       }),
     };
   });
@@ -175,7 +175,7 @@ describe('Payment result processing, close and verify (T047)', () => {
     const result = await buildProcessor().execute({
       reference: tx.reference,
       status: 'APPROVED',
-      wompiTransactionId: 'wompi-tx-1',
+      paymentProviderTransactionId: 'payment-provider-tx-1',
     });
 
     expect(result.ok).toBe(true);
@@ -299,7 +299,7 @@ describe('Payment result processing, close and verify (T047)', () => {
     expect(releaseInventory.execute).toHaveBeenCalled();
   });
 
-  it('VerifyPaymentStatus consulta Wompi, marca verificación y aplica el mismo procesador', async () => {
+  it('VerifyPaymentStatus consulta PaymentProvider, marca verificación y aplica el mismo procesador', async () => {
     const tx = makeTransaction();
     txRepo.findByOrderAndAttempt.mockResolvedValue(tx);
     txRepo.findByReference.mockResolvedValue(tx);
@@ -322,6 +322,6 @@ describe('Payment result processing, close and verify (T047)', () => {
     expect(result.ok).toBe(true);
     expect(gateway.getTransactionStatus).toHaveBeenCalled();
     expect(tx.lastVerifiedAt).toEqual(now);
-    expect(tx.wompiTransactionId).toBe('wompi-tx-1');
+    expect(tx.paymentProviderTransactionId).toBe('payment-provider-tx-1');
   });
 });

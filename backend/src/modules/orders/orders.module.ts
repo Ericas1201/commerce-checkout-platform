@@ -21,7 +21,7 @@ import {
   GetGuestOrderByTokenUseCase,
   GuestOrderTokenService,
 } from './application/services';
-import { WompiPaymentAttemptAdapter } from '../payments/infrastructure/adapters/wompi-payment-attempt.adapter';
+import { PaymentProviderAttemptAdapter } from '../payments/infrastructure/adapters/payment-provider-attempt.adapter';
 import { NoopPaymentAttemptAdapter } from './infrastructure/adapters/noop-payment-attempt.adapter';
 import { TypeOrmOrderRepository } from './infrastructure/adapters/typeorm-order.repository';
 import { OrderItemEntity } from './infrastructure/persistence/order-item.entity';
@@ -51,11 +51,11 @@ import { OrdersController } from './presentation/controllers/orders.controller';
     },
     {
       provide: PAYMENT_ATTEMPT_PORT,
-      useClass: WompiPaymentAttemptAdapter,
+      useClass: PaymentProviderAttemptAdapter,
     },
     TypeOrmOrderRepository,
     NoopPaymentAttemptAdapter,
-    WompiPaymentAttemptAdapter,
+    PaymentProviderAttemptAdapter,
     CreateCheckoutQuoteUseCase,
     CreateOrderFromCartUseCase,
     ExpireReservationsUseCase,

@@ -1,3 +1,4 @@
+import { EntityManager } from 'typeorm';
 import { PaymentTransaction } from '../../domain/payment-transaction';
 
 export const PAYMENT_TRANSACTION_REPOSITORY_PORT = Symbol(
@@ -13,9 +14,12 @@ export interface PaymentTransactionRepositoryPort {
   findByOrderId(orderId: string): Promise<PaymentTransaction[]>;
   findPendingByOrder(orderId: string): Promise<PaymentTransaction | null>;
   findByReference(reference: string): Promise<PaymentTransaction | null>;
-  findByWompiTransactionId(
-    wompiTransactionId: string,
+  findByPaymentProviderTransactionId(
+    paymentProviderTransactionId: string,
   ): Promise<PaymentTransaction | null>;
   countByOrder(orderId: string): Promise<number>;
-  save(transaction: PaymentTransaction): Promise<PaymentTransaction>;
+  save(
+    transaction: PaymentTransaction,
+    manager?: EntityManager,
+  ): Promise<PaymentTransaction>;
 }

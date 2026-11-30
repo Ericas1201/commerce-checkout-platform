@@ -30,12 +30,12 @@ import {
   type PaymentTransactionRepositoryPort,
 } from '../ports/payment-transaction-repository.port';
 import { PaymentTransaction } from '../../domain/payment-transaction';
-import { WompiEventStatus } from '../ports/payment-gateway.port';
+import { PaymentProviderEventStatus } from '../ports/payment-gateway.port';
 
 export interface ProcessPaymentResultInput {
   reference: string;
-  status: WompiEventStatus;
-  wompiTransactionId?: string;
+  status: PaymentProviderEventStatus;
+  paymentProviderTransactionId?: string;
   amountInCents?: number;
 }
 
@@ -85,8 +85,13 @@ export class ProcessPaymentResultUseCase {
       return ok({ processed: false, reason: 'NO_EFFECT' });
     }
 
-    if (input.wompiTransactionId && !transaction.wompiTransactionId) {
-      transaction.setWompiTransactionId(input.wompiTransactionId);
+    if (
+      input.paymentProviderTransactionId &&
+      !transaction.paymentProviderTransactionId
+    ) {
+      transaction.setPaymentProviderTransactionId(
+        input.paymentProviderTransactionId,
+      );
     }
 
     const order = await this.orderRepository.findById(transaction.orderId);

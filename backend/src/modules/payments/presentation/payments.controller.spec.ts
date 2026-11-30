@@ -14,11 +14,11 @@ import { UserAccount } from '../../identity/domain/user-account';
 import { IDENTITY_PERMISSIONS } from '../../identity/infrastructure/persistence/identity-permission.catalog';
 import { JwtPermissionsGuard } from '../../identity/presentation/guards/jwt-permissions.guard';
 import { ClosePaymentAttemptUseCase } from '../application/use-cases/close-payment-attempt.use-case';
-import { ProcessWompiWebhookUseCase } from '../application/use-cases/process-wompi-webhook.use-case';
+import { ProcessPaymentProviderWebhookUseCase } from '../application/use-cases/process-payment-provider-webhook.use-case';
 import { RetryPaymentAttemptUseCase } from '../application/use-cases/retry-payment-attempt.use-case';
 import { VerifyPaymentStatusUseCase } from '../application/use-cases/verify-payment-status.use-case';
 import { PaymentsController } from './controllers/payments.controller';
-import { WompiWebhookController } from './controllers/wompi-webhook.controller';
+import { PaymentProviderWebhookController } from './controllers/payment-provider-webhook.controller';
 
 describe('Payments Controllers HTTP (Integration)', () => {
   let app: INestApplication;
@@ -61,12 +61,15 @@ describe('Payments Controllers HTTP (Integration)', () => {
     };
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      controllers: [PaymentsController, WompiWebhookController],
+      controllers: [PaymentsController, PaymentProviderWebhookController],
       providers: [
         { provide: RetryPaymentAttemptUseCase, useValue: retryUseCase },
         { provide: ClosePaymentAttemptUseCase, useValue: closeUseCase },
         { provide: VerifyPaymentStatusUseCase, useValue: verifyUseCase },
-        { provide: ProcessWompiWebhookUseCase, useValue: webhookUseCase },
+        {
+          provide: ProcessPaymentProviderWebhookUseCase,
+          useValue: webhookUseCase,
+        },
         {
           provide: TOKEN_SERVICE_PORT,
           useValue: {
@@ -175,7 +178,7 @@ describe('Payments Controllers HTTP (Integration)', () => {
     });
 
     const res = await request(app.getHttpServer())
-      .post('/api/payments/wompi/webhook')
+      .post('/api/payments/payment_provider/webhook')
       .send({ data: {}, timestamp: 1 })
       .expect(401);
 
@@ -184,7 +187,7 @@ describe('Payments Controllers HTTP (Integration)', () => {
 
   it('webhook duplicado responde 200 sin JWT', async () => {
     const res = await request(app.getHttpServer())
-      .post('/api/payments/wompi/webhook')
+      .post('/api/payments/payment_provider/webhook')
       .send({
         data: {
           transaction: {

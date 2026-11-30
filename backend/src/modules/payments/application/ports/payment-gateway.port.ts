@@ -1,4 +1,4 @@
-export interface WompiWidgetParameters {
+export interface PaymentProviderWidgetParameters {
   publicKey: string;
   currency: 'COP';
   amountInCents: number;
@@ -7,11 +7,11 @@ export interface WompiWidgetParameters {
   redirectUrl: string;
 }
 
-export type WompiEventStatus =
+export type PaymentProviderEventStatus =
   'PENDING' | 'APPROVED' | 'DECLINED' | 'ERROR' | 'VOIDED';
 
-export interface WompiWebhookEvent {
-  status: WompiEventStatus;
+export interface PaymentProviderWebhookEvent {
+  status: PaymentProviderEventStatus;
   reference: string;
   transactionId?: string;
   amountInCents: number;
@@ -20,8 +20,8 @@ export interface WompiWebhookEvent {
   raw: Record<string, unknown>;
 }
 
-export interface WompiTransactionQueryResult {
-  status: WompiEventStatus | 'NOT_FOUND';
+export interface PaymentProviderTransactionQueryResult {
+  status: PaymentProviderEventStatus | 'NOT_FOUND';
   reference?: string;
   transactionId?: string;
 }
@@ -33,7 +33,7 @@ export interface PaymentGatewayPort {
     reference: string;
     amountInCents: number;
     currency: 'COP';
-  }): WompiWidgetParameters;
+  }): PaymentProviderWidgetParameters;
 
   verifyWebhookSignature(
     rawBody: string,
@@ -41,9 +41,11 @@ export interface PaymentGatewayPort {
     timestamp: string | undefined,
   ): boolean;
 
-  parseWebhookEvent(payload: Record<string, unknown>): WompiWebhookEvent | null;
+  parseWebhookEvent(
+    payload: Record<string, unknown>,
+  ): PaymentProviderWebhookEvent | null;
 
   getTransactionStatus(
     transactionIdOrReference: string,
-  ): Promise<WompiTransactionQueryResult>;
+  ): Promise<PaymentProviderTransactionQueryResult>;
 }

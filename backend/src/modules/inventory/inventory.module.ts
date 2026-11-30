@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CLOCK_PORT } from '../../shared/time/clock.port';
+import { SystemClock } from '../../shared/time/system-clock';
 import { INVENTORY_LOCK_PORT } from './application/ports/inventory-lock.port';
 import { INVENTORY_RESERVATION_REPOSITORY_PORT } from './application/ports/inventory-reservation-repository.port';
 import { INVENTORY_REPOSITORY_PORT } from './application/ports/inventory-repository.port';
@@ -21,6 +23,10 @@ import { InventoryEntity } from './infrastructure/persistence/inventory.entity';
     ]),
   ],
   providers: [
+    {
+      provide: CLOCK_PORT,
+      useClass: SystemClock,
+    },
     {
       provide: INVENTORY_REPOSITORY_PORT,
       useClass: TypeOrmInventoryRepository,

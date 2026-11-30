@@ -292,31 +292,31 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
 
 **Propósito**: Construir la SPA Vue 3 (Vuex 4, PrimeVue 4, Tailwind, SCSS SMACSS, Axios) integrada contra los contratos estables del backend, incluyendo recuperación de estado tras recargar y el Widget Checkout Web oficial de Wompi.
 
-- [ ] T056 Configurar cliente Axios (`frontend/src/shared/api/http-client.ts`) con interceptor de petición (`Authorization: Bearer`) e interceptor de respuesta (`X-Renewed-Access-Token` y normalización de `{ code, message, details }`) (depende de T003, T022).
+- [x] T056 Configurar cliente Axios (`frontend/src/shared/api/http-client.ts`) con interceptor de petición (`Authorization: Bearer`) e interceptor de respuesta (`X-Renewed-Access-Token` y normalización de `{ code, message, details }`) (depende de T003, T022).
   - **Resultado esperado**: Renovación automática y transparente del token de invitado desde la cabecera `X-Renewed-Access-Token` y errores tipados uniformes para vistas/stores.
   - **Verificación**: Pruebas unitarias con mock de Axios verificando inyección de Bearer, reemplazo de token ante `X-Renewed-Access-Token` y manejo de `401`/`409`/`422`.
 
-- [ ] T057 [P] Implementar los módulos de store Vuex 4 (`session`, `cartView`, `checkoutView` en `frontend/src/store/`) con almacenamiento seguro del token/tipo de sesión: `USER` en memoria/`sessionStorage`, `GUEST` en `localStorage` con expiración, y CSP estricta (depende de T003, T056).
+- [x] T057 [P] Implementar los módulos de store Vuex 4 (`session`, `cartView`, `checkoutView` en `frontend/src/store/`) con almacenamiento seguro del token/tipo de sesión: `USER` en memoria/`sessionStorage`, `GUEST` en `localStorage` con expiración, y CSP estricta (depende de T003, T056).
   - **Resultado esperado**: Vuex gestiona solo estado visual y token vigente; no calcula totales ni inventa disponibilidad ni almacena `PAN`/`CVV`; al recargar rehidrata la sesión y consulta al backend. El token `USER` no se persiste en `localStorage`; ningún token viaja en la URL ni en logs.
   - **Verificación**: Pruebas unitarias de stores verificando mutaciones/acciones, almacenamiento seguro por tipo de sesión, expiración del token `GUEST`, ausencia de lógica de precios o datos de tarjeta y ausencia de tokens en URL/logs.
 
-- [ ] T058 [P] Configurar Vue Router (`frontend/src/app/router.ts`) con rutas para catálogo, detalle por SKU, carrito, checkout, resultado de pago, login, registro, perfil, historial, detalle de compra y consulta de invitado por token, con navigation guards para rutas `USER` (depende de T003, T057).
+- [x] T058 [P] Configurar Vue Router (`frontend/src/app/router.ts`) con rutas para catálogo, detalle por SKU, carrito, checkout, resultado de pago, login, registro, perfil, historial, detalle de compra y consulta de invitado por token, con navigation guards para rutas `USER` (depende de T003, T057).
   - **Resultado esperado**: Navegación SPA completa bloqueando vistas privadas sin sesión `USER` válida.
   - **Verificación**: Pruebas de navegación comprobando redirección a login cuando un visitante o `GUEST` intenta acceder a `/orders` o `/profile`.
 
-- [ ] T059 [P] Implementar layout responsive, estilos SCSS SMACSS, asset local predeterminado (`frontend/src/assets/default-product.svg`) y componentes compartidos PrimeVue 4 (`AppHeader`, `ProductImageFallback`, `EmptyState`, `LoadingOverlay`, `ErrorBanner`, `OrderStatusBadge`) en `frontend/src/shared/components/` y `frontend/src/shared/styles/` (depende de T003).
+- [x] T059 [P] Implementar layout responsive, estilos SCSS SMACSS, asset local predeterminado (`frontend/src/assets/default-product.svg`) y componentes compartidos PrimeVue 4 (`AppHeader`, `ProductImageFallback`, `EmptyState`, `LoadingOverlay`, `ErrorBanner`, `OrderStatusBadge`) en `frontend/src/shared/components/` y `frontend/src/shared/styles/` (depende de T003).
   - **Resultado esperado**: Interfaz accesible (navegación por teclado, etiquetas claras, contraste legible), responsive y con fallback automático a la imagen predeterminada cuando no existan imágenes o falle la carga de una URL.
   - **Verificación**: Pruebas de componentes verificando que `@error` en `<img>` o lista vacía de imágenes renderice la imagen predeterminada sin elemento roto.
 
-- [ ] T060 [US-01] [US-02] [US-03] Implementar servicio de catálogo (`catalog.service.ts`) y vistas `CatalogListView.vue` y `ProductDetailView.vue` en `frontend/src/modules/catalog/` (depende de T027, T056, T058, T059).
+- [x] T060 [US-01] [US-02] [US-03] Implementar servicio de catálogo (`catalog.service.ts`) y vistas `CatalogListView.vue` y `ProductDetailView.vue` en `frontend/src/modules/catalog/` (depende de T027, T056, T058, T059).
   - **Resultado esperado**: Catálogo mostrando nombre, descripción, precio COP, disponibilidad, SKU e imagen principal (o predeterminada); detalle mostrando SKU distinto de ID interno, galería completa, selector de cantidad validado y botón deshabilitado cuando está agotado; estado vacío y manejo de producto inexistente `404`.
   - **Verificación**: Pruebas de componentes y recorrido manual contra API validando listado, detalle con varias imágenes, producto sin imágenes y producto agotado.
 
-- [ ] T061 [US-04] [US-05] [US-08] Implementar servicio de identidad (`identity.service.ts`) y vistas `LoginView.vue`, `RegisterView.vue` y `ProfileView.vue` en `frontend/src/modules/identity/` (depende de T022, T034, T056, T057, T058).
+- [x] T061 [US-04] [US-05] [US-08] Implementar servicio de identidad (`identity.service.ts`) y vistas `LoginView.vue`, `RegisterView.vue` y `ProfileView.vue` en `frontend/src/modules/identity/` (depende de T022, T034, T056, T057, T058).
   - **Resultado esperado**: Inicio transparente de sesión de invitado al interactuar si no hay sesión; login y registro enviando el JWT `GUEST` actual en `Authorization: Bearer` (vía interceptor Axios) para disparar transferencia de carrito y mostrando notificación del resultado (ítems transferidos y omitidos); edición de perfil y cierre de sesión limpiando token local.
   - **Verificación**: Pruebas de integración de vistas verificando transferencia vía `Authorization: Bearer` sin modal de confirmación previa y aviso de ítems retirados.
 
-- [ ] T062 [US-06] [US-07] Implementar servicio de carrito (`cart.service.ts`) y vista `CartView.vue` en `frontend/src/modules/cart/` (depende de T034, T056, T057, T058, T059).
+- [x] T062 [US-06] [US-07] Implementar servicio de carrito (`cart.service.ts`) y vista `CartView.vue` en `frontend/src/modules/cart/` (depende de T034, T056, T057, T058, T059).
   - **Resultado esperado**: Agregar, modificar cantidades, eliminar líneas y visualizar subtotal calculado por backend (sin envío ni cargos base), SKU e imagen (o predeterminada) por línea, y recuperación íntegra del carrito tras refrescar el navegador mientras el token siga vigente.
   - **Verificación**: Pruebas de componente y flujo en navegador recargando la página (`F5`) y comprobando sincronización desde `GET /api/cart`.
 
@@ -324,23 +324,51 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
   - **Resultado esperado**: Captura validada de datos de contacto y entrega (`Customer`), ejecución de `POST /checkout/quotes`, bloqueo y solicitud de confirmación explícita cuando `priceChanged === true`, rechazo claro ante `blockedSkus` o carrito vacío, y creación de orden (`POST /checkout/orders`).
   - **Verificación**: Pruebas de componente simulando respuesta `409 PRICE_CONFIRMATION_REQUIRED` y `422 PRODUCT_UNAVAILABLE` comprobando bloqueo hasta confirmar precio nuevo.
 
-- [ ] T064 [US-12] [US-13] Integrar el Widget Checkout Web oficial de Wompi en `frontend/src/modules/checkout/wompi-widget.service.ts` y conectarlo a `CheckoutView.vue` / `OrderResultView.vue` (depende de T049, T063).
+- [x] T064 [US-12] [US-13] Integrar el Widget Checkout Web oficial de Wompi en `frontend/src/modules/checkout/wompi-widget.service.ts` y conectarlo a `CheckoutView.vue` / `OrderResultView.vue` (depende de T049, T063).
   - **Resultado esperado**: Carga dinámica del script oficial de Wompi Sandbox usando únicamente `publicKey`, `currency`, `amountInCents`, `reference`, `signature.integrity` y `redirectUrl` recibidos del backend; cero formularios de tarjeta propios; captura de cierre del widget llamando a `POST .../close` permitiendo generar nuevo intento de inmediato sin esperar 5 min; y botón de reintento (`POST .../attempts`) mostrando disponibilidad por SKU si falla stock.
   - **Verificación**: Pruebas con mock del objeto global `WidgetCheckout` verificando parámetros pasados, llamada a `/close` al cerrar sin pago con reintento inmediato y bloqueo ante `ABANDONED`/`ATTEMPT_LIMIT_REACHED`.
 
-- [ ] T065 [US-14] Implementar vista `OrderResultView.vue` en `frontend/src/modules/orders/` conectada a `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/attempts/{attemptNumber}/verify` y `GET /api/guest-orders/{token}` (depende de T042, T049, T054, T056, T058, T064).
+- [x] T065 [US-14] Implementar vista `OrderResultView.vue` en `frontend/src/modules/orders/` conectada a `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/attempts/{attemptNumber}/verify` y `GET /api/guest-orders/{token}` (depende de T042, T049, T054, T056, T058, T064).
   - **Resultado esperado**: Al volver de la redirección de Wompi o recargar la página, consulta el estado guardado en backend (sin confirmar pago por query params de retorno), muestra espera controlada de hasta 5 minutos con polling mientras esté `PENDING_PAYMENT` y habilita el botón **"Volver a verificar el pago"** (`POST .../verify` enviando `wompiTransactionId` si llegó en `?id=`) para consultar el estado real en Wompi si el webhook no responde; muestra `ACCEPTED` (y aviso de `unavailableSkus` sin entrega automática si ocurrió pago tardío sin stock), `ABANDONED`, `CANCELLED` y exhibe al invitado su enlace firmado persistente de seguimiento.
   - **Verificación**: Pruebas simulando retorno de Wompi con `?id=`, espera/verificación manual mediante botón "Volver a verificar el pago" y transición posterior a `ACCEPTED` vía backend.
 
-- [ ] T066 [US-15] [US-16] Implementar servicio de órdenes (`orders.service.ts`) y vistas `OrderHistoryView.vue`, `OrderDetailView.vue` y `GuestOrderLookupView.vue` en `frontend/src/modules/orders/` (depende de T053, T054, T056, T058, T059).
+- [x] T066 [US-15] [US-16] Implementar servicio de órdenes (`orders.service.ts`) y vistas `OrderHistoryView.vue`, `OrderDetailView.vue` y `GuestOrderLookupView.vue` en `frontend/src/modules/orders/` (depende de T053, T054, T056, T058, T059).
   - **Resultado esperado**: Historial propio de usuario con estado vacío si no hay compras, detalle histórico con SKUs/precios aplicados y barra/badge de estado de entrega (`PREPARING`, `SHIPPED`, `DELIVERED`), y vista pública `/guest-orders/:token` con manejo seguro de token inválido o expirado.
   - **Verificación**: Pruebas de vistas verificando renderizado de historial vacío, detalle de entrega y mensaje controlado ante token de invitado expirado.
 
-- [ ] T067 [P] [US-01..US-16] Completar pruebas unitarias y de componentes en `frontend/tests/` para stores Vuex, interceptors Axios, componentes compartidos y flujos de catálogo, carrito, checkout, widget Wompi y recuperación de estado (depende de T056–T066).
+- [x] T067 [P] [US-01..US-16] Completar pruebas unitarias y de componentes en `frontend/tests/` para stores Vuex, interceptors Axios, componentes compartidos y flujos de catálogo, carrito, checkout, widget Wompi y recuperación de estado (depende de T056–T066).
   - **Resultado esperado**: Suite Jest de frontend cubriendo reglas críticas de UI (imagen predeterminada, cero cálculos de totales en Vuex, renovación de token, confirmación de cambio de precio y cierre del widget).
   - **Verificación**: Ejecutar `cd frontend && npm test` verificando que todas las suites pasen.
 
 ---
+
+## Fase 10.2. Diseño responsive y Mobile First
+
+**Propósito**: Garantizar que todas las vistas de la aplicación se adapten correctamente a móviles (iPhone SE 2020, viewport 375 × 667 px), tablets y escritorio, sin desbordamiento horizontal y con controles táctiles utilizables.
+
+- [ ] T070 [P] Configurar breakpoints y variables SCSS/Mobile First en `frontend/src/shared/styles/`. Definir `$mobile-first` y `$tablet` y `$desktop` en `tailwind.config.js` y usar `sm`, `md`, `lg`, `xl` utilities en todos los componentes PrimeVue y SCSS.
+  - **Resultado esperado**: Utilidades `sm:`, `md:`, `lg:`, `xl:` aplicables y coherentes; variables SCSS `$mobile-first` usada para mezclar estilos.
+  - **Verificación**: Revisar que `npm run lint` no informe sobre variables no definidas y que el archivo `tailwind.config.js` contenga los breakpoints definidos.
+
+- [ ] T071 [P] Adaptar navegación responsive: menú hamburguesa en móvil (`primevue/menu` con `mode="overlay"`), drawer en tablets y barra horizontal en escritorio. Utilizar `v-show`/`v-if` con `useMediaQuery` de Vue 3 o clases `sm:block`/`md:block`.
+  - **Resultado esperado**: Al reducir el viewport a 375 px el menú se oculta y muestra ícono de hamburguesa; al ampliar a 1024 px la barra se muestra horizontal.
+  - **Verificación**: Reducir el viewport del navegador a 375 × 667 px y 1024 × 768 px y verificar comportamiento visual.
+
+- [ ] T072 [P] Adaptar componentes de catálogo y tarjetas para móvil: `ProductCard` y `CatalogList` deben usar `grid-cols-1` en móvil, `grid-cols-2` en `md`, y `grid-cols-3` en `lg`. Las imágenes deben tener `max-width:100%; height:object-fit:cover`. Los títulos deben truncarse con `line-clamp-2` en móvil.
+  - **Resultado esperado**: En viewport de iPhone SE se muestra una tarjeta por fila; al ampliar se muestran 2 o 3 tarjetas.
+  - **Verificación**: Inspeccionar el renderizado en las tres resoluciones y confirmar distribución.
+
+- [ ] T073 [P] Adaptar vista de detalle de producto y carrito con imágenes reales: `ProductDetailView.vue` y `CartView.vue` deben pasar `mainImageUrl` a `ProductImageFallback` y asegurar `object-fit:cover` y `background-size:cover`. Los botones de “Añadir al carrito” deben mantener `cursor-pointer` y `min-height:44px`.
+  - **Resultado esperado**: En móvil la imagen cubre la tarjeta sin desbordes; el botón es táctil.
+  - **Verificación**: Capturas de pantalla en iPhone SE y comprobación de que la imagen no se corta.
+
+- [ ] T074 [P] Adaptar formularios de cliente y entrega para móvil: etiquetas bloque (`label` como `block`), inputs con `min-width:0`, grupos con `space-y-2`, botones con `min-height:44px` y `min-width:44px`. Añadir `autocomplete` y `spellcheck="false"` donde proceda. Usar `meta viewport` ya incluido en `index.html`.
+  - **Resultado esperado**: Formularios completables sin que los campos queden ocultos detrás del teclado; botones táctiles adecuados.
+  - **Verificación**: Probar llenado del formulario en viewport de iPhone SE y confirmar que el teclado no cubre campos críticos.
+
+- [ ] T075 [P] Probar layout en iPhone SE viewport y asegurar ausencia de scroll horizontal no intencional: usar las herramientas de desarrollo del navegador (Chrome DevTools → Device Toolbar) para simular iPhone SE (2020) y verificar que `body {overflow-x:hidden}` no sea necesario y que todo el contenido se ajusta. Además, ejecutar `npm run lint` y `npm test` en ese contexto.
+  - **Resultado esperado**: No hay barra de desplazamiento horizontal; todos los elementos están dentro del viewport.
+  - **Verificación**: Abrir Chrome DevTools, seleccionar iPhone SE (2020), inspeccionar la regla `overflow-x` y capturar pantalla.
 
 ## Fase 10. Pruebas y calidad
 

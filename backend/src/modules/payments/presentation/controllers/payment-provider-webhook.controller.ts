@@ -9,24 +9,26 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { ProcessWompiWebhookUseCase } from '../../application/use-cases/process-wompi-webhook.use-case';
+import { ProcessPaymentProviderWebhookUseCase } from '../../application/use-cases/process-payment-provider-webhook.use-case';
 
-@ApiTags('wompi')
-@Controller('payments/wompi')
-export class WompiWebhookController {
-  constructor(private readonly processWebhook: ProcessWompiWebhookUseCase) {}
+@ApiTags('payment_provider')
+@Controller('payments/payment_provider')
+export class PaymentProviderWebhookController {
+  constructor(
+    private readonly processWebhook: ProcessPaymentProviderWebhookUseCase,
+  ) {}
 
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Recibir notificación de Wompi Sandbox validada por checksum (sin JWT)',
+      'Recibir notificación de PaymentProvider Sandbox validada por checksum (sin JWT)',
   })
   async handleWebhook(
     @Req() request: Request,
     @Body() payload: Record<string, unknown>,
-    @Headers('x-wompi-checksum') checksumHeader?: string,
-    @Headers('x-wompi-timestamp') timestampHeader?: string,
+    @Headers('x-payment-provider-checksum') checksumHeader?: string,
+    @Headers('x-payment-provider-timestamp') timestampHeader?: string,
   ) {
     const signature = (payload.signature ?? {}) as Record<string, unknown>;
     const checksum =

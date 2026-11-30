@@ -11,6 +11,7 @@ import { OrderRepositoryPort } from '../ports/order-repository.port';
 import { PaymentAttemptPort } from '../ports/payment-attempt.port';
 import { Order } from '../../domain/order';
 import { ReserveInventoryUseCase } from '../../../inventory/application/use-cases/reserve-inventory.use-case';
+import { DeliveryRepositoryPort } from '../../../deliveries/application/ports/delivery-repository.port';
 import { CreateCheckoutQuoteUseCase } from './create-checkout-quote.use-case';
 import { CreateOrderFromCartUseCase } from './create-order-from-cart.use-case';
 import { ExpireReservationsUseCase } from './expire-reservations.use-case';
@@ -299,7 +300,12 @@ describe('Checkout & Orders Use Cases', () => {
     });
 
     mockOrderRepo.findById.mockResolvedValue(order);
-    const useCase = new GetOrderStatusUseCase(mockOrderRepo);
+    const useCase = new GetOrderStatusUseCase(mockOrderRepo, {
+      findById: jest.fn(),
+      findByOrderId: jest.fn().mockResolvedValue(null),
+      findDue: jest.fn(),
+      save: jest.fn(),
+    } as unknown as DeliveryRepositoryPort);
 
     const own = await useCase.execute({
       orderId: 'order-1',

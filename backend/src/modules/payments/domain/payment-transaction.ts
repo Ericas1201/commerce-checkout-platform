@@ -9,7 +9,7 @@ export interface PaymentTransactionProps {
   amountCents: number;
   currency?: 'COP';
   status?: PaymentTransactionStatus;
-  wompiTransactionId?: string | null;
+  paymentProviderTransactionId?: string | null;
   integritySignature?: string | null;
   closedByCustomer?: boolean;
   lastVerifiedAt?: Date | null;
@@ -32,7 +32,7 @@ export class PaymentTransaction {
   readonly amountCents: number;
   readonly currency: 'COP';
   private _status: PaymentTransactionStatus;
-  private _wompiTransactionId: string | null;
+  private _paymentProviderTransactionId: string | null;
   private _integritySignature: string | null;
   private _closedByCustomer: boolean;
   private _lastVerifiedAt: Date | null;
@@ -57,7 +57,8 @@ export class PaymentTransaction {
     this.amountCents = props.amountCents;
     this.currency = props.currency ?? 'COP';
     this._status = props.status ?? 'PENDING';
-    this._wompiTransactionId = props.wompiTransactionId ?? null;
+    this._paymentProviderTransactionId =
+      props.paymentProviderTransactionId ?? null;
     this._integritySignature = props.integritySignature ?? null;
     this._closedByCustomer = props.closedByCustomer ?? false;
     this._lastVerifiedAt = props.lastVerifiedAt ?? null;
@@ -69,8 +70,8 @@ export class PaymentTransaction {
     return this._status;
   }
 
-  get wompiTransactionId(): string | null {
-    return this._wompiTransactionId;
+  get paymentProviderTransactionId(): string | null {
+    return this._paymentProviderTransactionId;
   }
 
   get integritySignature(): string | null {
@@ -97,8 +98,8 @@ export class PaymentTransaction {
     this._integritySignature = signature;
   }
 
-  setWompiTransactionId(id: string): void {
-    this._wompiTransactionId = id;
+  setPaymentProviderTransactionId(id: string): void {
+    this._paymentProviderTransactionId = id;
   }
 
   approve(now: Date = new Date()): void {

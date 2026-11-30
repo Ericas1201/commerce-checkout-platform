@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { PaymentTransactionRepositoryPort } from '../../application/ports/payment-transaction-repository.port';
 import { PaymentTransaction } from '../../domain/payment-transaction';
 import { PaymentTransactionEntity } from '../persistence/payment-transaction.entity';
@@ -49,11 +49,11 @@ export class TypeOrmPaymentTransactionRepository implements PaymentTransactionRe
     return entity ? this.toDomain(entity) : null;
   }
 
-  async findByWompiTransactionId(
-    wompiTransactionId: string,
+  async findByPaymentProviderTransactionId(
+    paymentProviderTransactionId: string,
   ): Promise<PaymentTransaction | null> {
     const entity = await this.repository.findOne({
-      where: { wompiTransactionId },
+      where: { paymentProviderTransactionId },
     });
     return entity ? this.toDomain(entity) : null;
   }
@@ -62,8 +62,17 @@ export class TypeOrmPaymentTransactionRepository implements PaymentTransactionRe
     return this.repository.count({ where: { orderId } });
   }
 
-  async save(transaction: PaymentTransaction): Promise<PaymentTransaction> {
+  async save(
+    transaction: PaymentTransaction,
+    manager?: EntityManager,
+  ): Promise<PaymentTransaction> {
     const entity = this.toEntity(transaction);
+
+    if (manager) {
+      const saved = await manager.save(PaymentTransactionEntity, entity);
+      return this.toDomain(saved);
+    }
+
     const saved = await this.repository.save(entity);
     return this.toDomain(saved);
   }
@@ -77,7 +86,7 @@ export class TypeOrmPaymentTransactionRepository implements PaymentTransactionRe
       amountCents: entity.amountCents,
       currency: entity.currency as 'COP',
       status: entity.status,
-      wompiTransactionId: entity.wompiTransactionId,
+      paymentProviderTransactionId: entity.paymentProviderTransactionId,
       integritySignature: entity.integritySignature,
       closedByCustomer: entity.closedByCustomer,
       lastVerifiedAt: entity.lastVerifiedAt,
@@ -95,7 +104,8 @@ export class TypeOrmPaymentTransactionRepository implements PaymentTransactionRe
     entity.amountCents = transaction.amountCents;
     entity.currency = transaction.currency;
     entity.status = transaction.status;
-    entity.wompiTransactionId = transaction.wompiTransactionId;
+    entity.paymentProviderTransactionId =
+      transaction.paymentProviderTransactionId;
     entity.integritySignature = transaction.integritySignature;
     entity.closedByCustomer = transaction.closedByCustomer;
     entity.lastVerifiedAt = transaction.lastVerifiedAt;

@@ -8,7 +8,7 @@ import {
 
 /**
  * Implementación temporal del puerto de intentos de pago.
- * Será sustituida por el adaptador Wompi Sandbox en la Fase 7.
+ * Será sustituida por el adaptador PaymentProvider Sandbox en la Fase 7.
  */
 @Injectable()
 export class NoopPaymentAttemptAdapter implements PaymentAttemptPort {

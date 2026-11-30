@@ -47,7 +47,7 @@ describe('esquema relacional', () => {
         `UQ_carts_active_user:"status" = 'ACTIVE'`,
         `UQ_carts_active_guest:"status" = 'ACTIVE'`,
         `UQ_product_images_primary:"is_primary" = true`,
-        `UQ_payment_transactions_wompi:"wompi_transaction_id" IS NOT NULL`,
+        `UQ_payment_transactions_payment_provider:"payment_provider_transaction_id" IS NOT NULL`,
       ]),
     );
   });

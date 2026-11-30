@@ -94,7 +94,7 @@ export class PaymentsController {
   @RequirePermissions('ORDER_VERIFY_PAYMENT')
   @ApiParam({ name: 'attemptNumber', description: 'Número de intento (1-3)' })
   @ApiOperation({
-    summary: 'Verificar manualmente el pago contra Wompi Sandbox',
+    summary: 'Verificar manualmente el pago contra PaymentProvider Sandbox',
   })
   async verifyAttempt(
     @CurrentActor() actor: CurrentActorInfo,

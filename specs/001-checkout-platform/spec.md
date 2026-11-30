@@ -411,6 +411,20 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 
 ## Requisitos
 
+### Requisitos no funcionales
+
+**Diseño responsive y Mobile First**
+
+- La aplicación debe diseñarse siguiendo la metodología Mobile First.
+- La interfaz debe adaptarse a móviles, tablets, laptops y pantallas de escritorio.
+- La referencia mínima de compatibilidad será iPhone SE (2020) (viewport CSS de 375 × 667 px en orientación vertical).
+- Ningún contenido debe generar desbordamiento horizontal no intencional.
+- Los textos, botones, formularios, imágenes, tarjetas y componentes deben permanecer dentro de los límites visibles de la interfaz.
+- Todas las interacciones deben funcionar correctamente en pantallas pequeñas.
+- Los controles deben ser accesibles y utilizables mediante interacción táctil.
+- Los formularios y procesos de checkout deben ser cómodos de completar desde un dispositivo móvil.
+- No se debe sacrificar la experiencia móvil para favorecer el diseño de escritorio.
+
 ### Reglas de negocio
 
 #### Catálogo y SKU

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   forbidden,
   notFound,
@@ -55,9 +55,8 @@ export class GetOrderStatusUseCase {
   constructor(
     @Inject(ORDER_REPOSITORY_PORT)
     private readonly orderRepository: OrderRepositoryPort,
-    @Optional()
     @Inject(DELIVERY_REPOSITORY_PORT)
-    private readonly deliveryRepository?: DeliveryRepositoryPort,
+    private readonly deliveryRepository: DeliveryRepositoryPort,
   ) {}
 
   async execute(
@@ -78,10 +77,7 @@ export class GetOrderStatusUseCase {
         forbidden('ORDER_FORBIDDEN', 'La compra pertenece a otro actor.'),
       );
     }
-
-    const delivery = this.deliveryRepository
-      ? await this.deliveryRepository.findByOrderId(order.id!)
-      : null;
+    const delivery = await this.deliveryRepository.findByOrderId(order.id!);
 
     return ok({
       id: order.id!,

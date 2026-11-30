@@ -69,7 +69,7 @@ export class VerifyPaymentStatusUseCase {
     }
 
     const query = await this.gateway.getTransactionStatus(
-      transaction.wompiTransactionId ?? transaction.reference,
+      transaction.paymentProviderTransactionId ?? transaction.reference,
     );
 
     if (query.status === 'NOT_FOUND') {
@@ -77,16 +77,18 @@ export class VerifyPaymentStatusUseCase {
     }
 
     transaction.markVerified(this.clock.now());
-    if (query.transactionId && !transaction.wompiTransactionId) {
-      transaction.setWompiTransactionId(query.transactionId);
+    if (query.transactionId && !transaction.paymentProviderTransactionId) {
+      transaction.setPaymentProviderTransactionId(query.transactionId);
     }
     await this.transactionRepository.save(transaction);
 
     return this.processor.execute({
       reference: transaction.reference,
       status: query.status,
-      wompiTransactionId:
-        query.transactionId ?? transaction.wompiTransactionId ?? undefined,
+      paymentProviderTransactionId:
+        query.transactionId ??
+        transaction.paymentProviderTransactionId ??
+        undefined,
       amountInCents: transaction.amountCents,
     });
   }

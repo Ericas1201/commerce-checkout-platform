@@ -20,6 +20,8 @@ export interface CartItemDetailOutput {
   productId: string;
   sku: string;
   name: string;
+  productDescription: string;
+  productMainImageUrl: string | null;
   quantity: number;
   currentUnitPriceCents: number;
   referencePriceCents: number;
@@ -116,6 +118,8 @@ export class GetCartUseCase {
         productId: item.productId,
         sku: product?.sku.value ?? 'UNKNOWN',
         name: product?.name ?? 'Producto',
+        productDescription: product?.description ?? 'Producto',
+        productMainImageUrl: product?.mainImageUrl ?? null,
         quantity: item.quantity,
         currentUnitPriceCents,
         referencePriceCents: item.referencePriceCents,

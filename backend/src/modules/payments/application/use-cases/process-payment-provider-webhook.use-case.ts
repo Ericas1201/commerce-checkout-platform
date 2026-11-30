@@ -21,7 +21,7 @@ import {
   ProcessPaymentResultUseCase,
 } from './process-payment-result.use-case';
 
-export interface ProcessWompiWebhookInput {
+export interface ProcessPaymentProviderWebhookInput {
   rawBody: string;
   checksum?: string;
   timestamp?: string;
@@ -42,7 +42,7 @@ export interface WebhookOutcome {
 }
 
 @Injectable()
-export class ProcessWompiWebhookUseCase {
+export class ProcessPaymentProviderWebhookUseCase {
   constructor(
     @Inject(PAYMENT_GATEWAY_PORT)
     private readonly gateway: PaymentGatewayPort,
@@ -56,7 +56,7 @@ export class ProcessWompiWebhookUseCase {
   ) {}
 
   async execute(
-    input: ProcessWompiWebhookInput,
+    input: ProcessPaymentProviderWebhookInput,
   ): Promise<Result<WebhookOutcome, AppError>> {
     const isValid = this.gateway.verifyWebhookSignature(
       input.rawBody,
@@ -68,7 +68,7 @@ export class ProcessWompiWebhookUseCase {
       return err(
         unauthorized(
           'INVALID_WEBHOOK',
-          'La firma del webhook de Wompi no es válida.',
+          'La firma del webhook de PaymentProvider no es válida.',
         ),
       );
     }
@@ -105,7 +105,7 @@ export class ProcessWompiWebhookUseCase {
     const result = await this.processor.execute({
       reference: event.reference,
       status: event.status,
-      wompiTransactionId: event.transactionId,
+      paymentProviderTransactionId: event.transactionId,
       amountInCents: event.amountInCents,
     });
 

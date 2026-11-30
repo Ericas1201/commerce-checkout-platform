@@ -5,9 +5,9 @@ import { WebhookReceiptRepositoryPort } from '../ports/webhook-receipt-repositor
 import { PaymentTransactionRepositoryPort } from '../ports/payment-transaction-repository.port';
 import { PaymentTransaction } from '../../domain/payment-transaction';
 import { ProcessPaymentResultUseCase } from './process-payment-result.use-case';
-import { ProcessWompiWebhookUseCase } from './process-wompi-webhook.use-case';
+import { ProcessPaymentProviderWebhookUseCase } from './process-payment-provider-webhook.use-case';
 
-describe('ProcessWompiWebhookUseCase', () => {
+describe('ProcessPaymentProviderWebhookUseCase', () => {
   let gateway: jest.Mocked<PaymentGatewayPort>;
   let receiptRepo: jest.Mocked<WebhookReceiptRepositoryPort>;
   let txRepo: jest.Mocked<PaymentTransactionRepositoryPort>;
@@ -18,7 +18,7 @@ describe('ProcessWompiWebhookUseCase', () => {
   const payload = {
     data: {
       transaction: {
-        id: 'wompi-tx-1',
+        id: 'payment-provider-tx-1',
         reference: 'ORD-20261129-0001-1-1',
         status: 'APPROVED',
         amount_in_cents: 100000,
@@ -37,7 +37,7 @@ describe('ProcessWompiWebhookUseCase', () => {
       parseWebhookEvent: jest.fn().mockReturnValue({
         status: 'APPROVED',
         reference: 'ORD-20261129-0001-1-1',
-        transactionId: 'wompi-tx-1',
+        transactionId: 'payment-provider-tx-1',
         amountInCents: 100000,
         currency: 'COP',
         timestamp: 1764420000,
@@ -66,7 +66,7 @@ describe('ProcessWompiWebhookUseCase', () => {
           status: 'PENDING',
         }),
       ),
-      findByWompiTransactionId: jest.fn(),
+      findByPaymentProviderTransactionId: jest.fn(),
       countByOrder: jest.fn(),
       save: jest.fn(),
     };
@@ -79,7 +79,7 @@ describe('ProcessWompiWebhookUseCase', () => {
   });
 
   function buildUseCase() {
-    return new ProcessWompiWebhookUseCase(
+    return new ProcessPaymentProviderWebhookUseCase(
       gateway,
       receiptRepo,
       txRepo,
@@ -139,12 +139,12 @@ describe('ProcessWompiWebhookUseCase', () => {
       expect.objectContaining({
         reference: 'ORD-20261129-0001-1-1',
         status: 'APPROVED',
-        wompiTransactionId: 'wompi-tx-1',
+        paymentProviderTransactionId: 'payment-provider-tx-1',
       }),
     );
     expect(receiptRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({
-        dedupKey: 'wompi-tx-1:APPROVED:1764420000',
+        dedupKey: 'payment-provider-tx-1:APPROVED:1764420000',
       }),
     );
   });

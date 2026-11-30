@@ -19,7 +19,7 @@ export function configureApp(app: INestApplication): void {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Commerce Checkout API')
     .setDescription(
-      'API para catálogo, carrito, checkout, pagos Wompi Sandbox e historial de compras.',
+      'API para catálogo, carrito, checkout, pagos PaymentProvider Sandbox e historial de compras.',
     )
     .setVersion('0.1.0')
     .addBearerAuth()
