@@ -1,10 +1,41 @@
-export interface PaymentProviderWidgetParameters {
+export interface PaymentProviderAcceptanceToken {
+  acceptanceToken: string;
+  acceptPersonalAuth: string;
+  acceptanceTokenPermalink: string;
+  personalDataAuthPermalink: string;
+}
+
+export interface PaymentProviderClientConfig {
   publicKey: string;
-  currency: 'COP';
-  amountInCents: number;
+  tokenizationPublicKey: string;
+  acceptance: PaymentProviderAcceptanceToken;
+}
+
+export interface PaymentProviderCardTokenResult {
+  cardToken: string;
+  brand?: string;
+  lastFour?: string;
+}
+
+export interface PaymentProviderTransactionInput {
   reference: string;
-  signature: { integrity: string };
-  redirectUrl: string;
+  amountInCents: number;
+  currency: 'COP';
+  customerEmail: string;
+  cardToken: string;
+  acceptanceToken: string;
+  acceptPersonalAuth: string;
+  installments: number;
+}
+
+export interface PaymentProviderTransactionResult {
+  transactionId: string;
+  reference: string;
+  status: PaymentProviderEventStatus;
+  statusMessage?: string;
+  brand?: string;
+  lastFour?: string;
+  processorResponseCode?: string;
 }
 
 export type PaymentProviderEventStatus =
@@ -29,11 +60,15 @@ export interface PaymentProviderTransactionQueryResult {
 export const PAYMENT_GATEWAY_PORT = Symbol('PAYMENT_GATEWAY_PORT');
 
 export interface PaymentGatewayPort {
-  createWidgetParameters(input: {
-    reference: string;
-    amountInCents: number;
-    currency: 'COP';
-  }): PaymentProviderWidgetParameters;
+  getClientPaymentConfig(): Promise<PaymentProviderClientConfig>;
+
+  tokenizeCard(input: {
+    encryptedPayload: string;
+  }): Promise<PaymentProviderCardTokenResult>;
+
+  createCardTransaction(
+    input: PaymentProviderTransactionInput,
+  ): Promise<PaymentProviderTransactionResult>;
 
   verifyWebhookSignature(
     rawBody: string,

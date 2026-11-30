@@ -46,6 +46,8 @@ describe('Checkout & Orders Use Cases', () => {
         productId: 'prod-1',
         sku: 'SKU-001',
         name: 'Mouse',
+        productDescription: 'Mouse',
+        productMainImageUrl: null,
         quantity: 2,
         currentUnitPriceCents: 50000,
         referencePriceCents: 50000,
@@ -57,6 +59,8 @@ describe('Checkout & Orders Use Cases', () => {
     ],
     totalItems: 2,
     subtotalCents: 100000,
+    baseFeeCents: 0,
+    shippingFeeCents: 0,
     totalCents: 100000,
     hasShippingCost: false,
     hasBaseCharges: false,
@@ -141,7 +145,6 @@ describe('Checkout & Orders Use Cases', () => {
       mockOrderRepo,
       mockCustomerRepo,
       mockGuestOrderTokenService,
-      mockPaymentPort,
       mockClock,
       quoteUseCase,
       mockReserve as unknown as ReserveInventoryUseCase,
@@ -217,7 +220,7 @@ describe('Checkout & Orders Use Cases', () => {
     expect(mockOrderRepo.save).not.toHaveBeenCalled();
   });
 
-  it('crea orden con snapshot, carrito CHECKOUT, reserva e intento -1', async () => {
+  it('crea orden con snapshot, carrito CHECKOUT y reserva; sin intento de pago inicial', async () => {
     const cart = {
       markAsCheckout: jest.fn(),
     };
@@ -235,16 +238,13 @@ describe('Checkout & Orders Use Cases', () => {
       expect(result.value.order.subtotalCents).toBe(100000);
       expect(result.value.order.customerFullName).toBe('Juan Pérez');
       expect(result.value.order.shippingAddressLine).toBe('Calle 100 # 15-20');
-      expect(result.value.paymentAttempt.attemptNumber).toBe(1);
       expect(result.value.guestOrderToken).toBeNull();
+      expect(result.value).not.toHaveProperty('paymentAttempt');
     }
     expect(mockOrderRepo.saveItems).toHaveBeenCalled();
     expect(mockReserve.executeInManager).toHaveBeenCalled();
     expect(cart.markAsCheckout).toHaveBeenCalled();
-    expect(mockPaymentPort.createAttempt).toHaveBeenCalledWith(
-      expect.objectContaining({ attemptNumber: 1, amountInCents: 100000 }),
-      expect.anything(),
-    );
+    expect(mockPaymentPort.createAttempt).not.toHaveBeenCalled();
   });
 
   it('(expiración) libera reserva y marca orden ABANDONED', async () => {
@@ -300,12 +300,16 @@ describe('Checkout & Orders Use Cases', () => {
     });
 
     mockOrderRepo.findById.mockResolvedValue(order);
-    const useCase = new GetOrderStatusUseCase(mockOrderRepo, {
-      findById: jest.fn(),
-      findByOrderId: jest.fn().mockResolvedValue(null),
-      findDue: jest.fn(),
-      save: jest.fn(),
-    } as unknown as DeliveryRepositoryPort);
+    const useCase = new GetOrderStatusUseCase(
+      mockOrderRepo,
+      {
+        findById: jest.fn(),
+        findByOrderId: jest.fn().mockResolvedValue(null),
+        findDue: jest.fn(),
+        save: jest.fn(),
+      } as unknown as DeliveryRepositoryPort,
+      mockConfig,
+    );
 
     const own = await useCase.execute({
       orderId: 'order-1',

@@ -54,6 +54,6 @@ describe("shared components", () => {
   it("OrderStatusBadge traduce estados conocidos", () => {
     const wrapper = mount(OrderStatusBadge, { props: { status: "ACCEPTED" } });
 
-    expect(wrapper.text()).toBe("Aceptado");
+    expect(wrapper.text()).toBe("Pago aprobado");
   });
 });

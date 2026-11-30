@@ -16,7 +16,6 @@ export interface PaymentAttemptOutput {
   attemptNumber: number;
   reference: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
-  widgetParameters?: Record<string, unknown>;
 }
 
 export interface PaymentAttemptPort {

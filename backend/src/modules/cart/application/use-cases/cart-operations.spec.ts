@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { Product } from '../../../catalog/domain/product';
 import { Inventory } from '../../../inventory/domain/inventory';
 import { Cart } from '../../domain/cart';
@@ -68,6 +69,7 @@ describe('Cart Item Operations Use Cases', () => {
       mockCartRepo,
       mockCatalogRepo,
       mockInventoryRepo,
+      { get: jest.fn((_k: string, d?: unknown) => d) } as unknown as ConfigService,
     );
   });
 

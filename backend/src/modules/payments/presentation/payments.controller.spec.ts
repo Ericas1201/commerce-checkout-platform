@@ -14,9 +14,11 @@ import { UserAccount } from '../../identity/domain/user-account';
 import { IDENTITY_PERMISSIONS } from '../../identity/infrastructure/persistence/identity-permission.catalog';
 import { JwtPermissionsGuard } from '../../identity/presentation/guards/jwt-permissions.guard';
 import { ClosePaymentAttemptUseCase } from '../application/use-cases/close-payment-attempt.use-case';
+import { CreateCardPaymentUseCase } from '../application/use-cases/create-card-payment.use-case';
 import { ProcessPaymentProviderWebhookUseCase } from '../application/use-cases/process-payment-provider-webhook.use-case';
 import { RetryPaymentAttemptUseCase } from '../application/use-cases/retry-payment-attempt.use-case';
 import { VerifyPaymentStatusUseCase } from '../application/use-cases/verify-payment-status.use-case';
+import { PAYMENT_GATEWAY_PORT } from '../application/ports/payment-gateway.port';
 import { PaymentsController } from './controllers/payments.controller';
 import { PaymentProviderWebhookController } from './controllers/payment-provider-webhook.controller';
 
@@ -26,6 +28,7 @@ describe('Payments Controllers HTTP (Integration)', () => {
   let closeUseCase: { execute: jest.Mock };
   let verifyUseCase: { execute: jest.Mock };
   let webhookUseCase: { execute: jest.Mock };
+  let createCardPaymentUseCase: { execute: jest.Mock };
 
   beforeEach(async () => {
     retryUseCase = {
@@ -52,6 +55,9 @@ describe('Payments Controllers HTTP (Integration)', () => {
         .fn()
         .mockResolvedValue(ok({ processed: false, reason: 'DUPLICATE' })),
     };
+    createCardPaymentUseCase = {
+      execute: jest.fn().mockResolvedValue(ok({ transactionId: 'tx-1', attemptNumber: 1, reference: 'R-1', status: 'PENDING' })),
+    };
 
     const tokenMapping: Record<
       string,
@@ -66,6 +72,17 @@ describe('Payments Controllers HTTP (Integration)', () => {
         { provide: RetryPaymentAttemptUseCase, useValue: retryUseCase },
         { provide: ClosePaymentAttemptUseCase, useValue: closeUseCase },
         { provide: VerifyPaymentStatusUseCase, useValue: verifyUseCase },
+        { provide: CreateCardPaymentUseCase, useValue: createCardPaymentUseCase },
+        {
+          provide: PAYMENT_GATEWAY_PORT,
+          useValue: {
+            getClientPaymentConfig: jest.fn().mockResolvedValue({
+              publicKey: 'pub',
+              tokenizationPublicKey: 'pem',
+              acceptance: { acceptanceToken: 'a', acceptPersonalAuth: 'p', acceptanceTokenPermalink: 'u1', personalDataAuthPermalink: 'u2' },
+            }),
+          },
+        },
         {
           provide: ProcessPaymentProviderWebhookUseCase,
           useValue: webhookUseCase,

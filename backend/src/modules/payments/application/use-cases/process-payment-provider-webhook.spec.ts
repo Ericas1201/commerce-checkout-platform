@@ -32,7 +32,9 @@ describe('ProcessPaymentProviderWebhookUseCase', () => {
     clock = { now: () => now };
 
     gateway = {
-      createWidgetParameters: jest.fn(),
+      getClientPaymentConfig: jest.fn(),
+      tokenizeCard: jest.fn(),
+      createCardTransaction: jest.fn(),
       verifyWebhookSignature: jest.fn().mockReturnValue(true),
       parseWebhookEvent: jest.fn().mockReturnValue({
         status: 'APPROVED',

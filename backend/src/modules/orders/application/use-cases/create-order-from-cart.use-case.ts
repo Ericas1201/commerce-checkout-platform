@@ -23,11 +23,6 @@ import {
   ORDER_REPOSITORY_PORT,
   type OrderRepositoryPort,
 } from '../ports/order-repository.port';
-import {
-  PAYMENT_ATTEMPT_PORT,
-  type PaymentAttemptOutput,
-  type PaymentAttemptPort,
-} from '../ports/payment-attempt.port';
 import { Order, OrderItem } from '../../domain';
 import { generateOrderCode } from '../../domain/order-code';
 import { ReserveInventoryUseCase } from '../../../inventory/application/use-cases/reserve-inventory.use-case';
@@ -52,7 +47,6 @@ export interface CreateOrderFromCartInput {
 
 export interface CreateOrderOutput {
   order: Order;
-  paymentAttempt: PaymentAttemptOutput;
   guestOrderToken: string | null;
   quote: CheckoutQuoteOutput;
 }
@@ -73,8 +67,6 @@ export class CreateOrderFromCartUseCase {
     @Inject(CUSTOMER_REPOSITORY_PORT)
     private readonly customerRepository: CustomerRepositoryPort,
     private readonly guestOrderTokenService: GuestOrderTokenService,
-    @Inject(PAYMENT_ATTEMPT_PORT)
-    private readonly paymentAttemptPort: PaymentAttemptPort,
     @Inject(CLOCK_PORT)
     private readonly clock: ClockPort,
     private readonly quoteUseCase: CreateCheckoutQuoteUseCase,
@@ -244,17 +236,6 @@ export class CreateOrderFromCartUseCase {
         cart.markAsCheckout(now);
         await this.cartRepository.save(cart, manager);
 
-        const paymentAttempt = await this.paymentAttemptPort.createAttempt(
-          {
-            orderId: orderWithItems.id!,
-            orderCode: code,
-            amountInCents: quote.totalCents,
-            currency: 'COP',
-            attemptNumber: 1,
-          },
-          manager,
-        );
-
         const guestOrderToken =
           input.ownerType === 'GUEST' && orderWithItems.guestAccessExpiresAt
             ? this.guestOrderTokenService.generate({
@@ -265,7 +246,6 @@ export class CreateOrderFromCartUseCase {
 
         return {
           order: orderWithItems,
-          paymentAttempt,
           guestOrderToken,
           quote,
         };

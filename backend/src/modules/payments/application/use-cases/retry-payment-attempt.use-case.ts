@@ -106,7 +106,7 @@ export class RetryPaymentAttemptUseCase {
       return err(
         conflict(
           'ATTEMPT_STILL_PENDING',
-          'Existe un intento de pago pendiente; cierre el widget antes de generar otro.',
+          'Existe un intento de pago pendiente; verifique el estado antes de reintentar.',
         ),
       );
     }

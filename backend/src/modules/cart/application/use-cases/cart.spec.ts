@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { Product } from '../../../catalog/domain/product';
 import { Inventory } from '../../../inventory/domain/inventory';
 import { Cart, CartItem } from '../../domain';
@@ -80,6 +81,7 @@ describe('Cart Domain & Use Cases', () => {
       findByProductIds: jest.Mock;
       save: jest.Mock;
     };
+    let mockConfig: ConfigService;
 
     beforeEach(() => {
       mockCartRepo = {
@@ -104,6 +106,9 @@ describe('Cart Domain & Use Cases', () => {
         findByProductIds: jest.fn(),
         save: jest.fn(),
       };
+      mockConfig = {
+        get: jest.fn((_k: string, d?: unknown) => d),
+      } as unknown as ConfigService;
     });
 
     it('recupera o crea carrito ACTIVE, recalcula precios vigentes y subtotal sin envío', async () => {
@@ -141,6 +146,7 @@ describe('Cart Domain & Use Cases', () => {
         mockCartRepo,
         mockCatalogRepo,
         mockInventoryRepo,
+        mockConfig,
       );
 
       const result = await useCase.execute({
@@ -169,6 +175,7 @@ describe('Cart Domain & Use Cases', () => {
         mockCartRepo,
         mockCatalogRepo,
         mockInventoryRepo,
+        mockConfig,
       );
 
       const result = await useCase.execute({

@@ -1,8 +1,11 @@
 import {
   BadRequestException,
+  Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   UseGuards,
@@ -20,8 +23,15 @@ import {
 import { JwtPermissionsGuard } from '../../../identity/presentation/guards/jwt-permissions.guard';
 import { RequirePermissions } from '../../../identity/presentation/guards/require-permissions.decorator';
 import { ClosePaymentAttemptUseCase } from '../../application/use-cases/close-payment-attempt.use-case';
+import { CreateCardPaymentUseCase } from '../../application/use-cases/create-card-payment.use-case';
 import { RetryPaymentAttemptUseCase } from '../../application/use-cases/retry-payment-attempt.use-case';
 import { VerifyPaymentStatusUseCase } from '../../application/use-cases/verify-payment-status.use-case';
+import { CreateCardPaymentDto } from '../dtos/create-card-payment.dto';
+import {
+  PAYMENT_GATEWAY_PORT,
+  type PaymentGatewayPort,
+} from '../../application/ports/payment-gateway.port';
+
 
 @ApiTags('payments')
 @ApiBearerAuth()
@@ -32,6 +42,9 @@ export class PaymentsController {
     private readonly retryUseCase: RetryPaymentAttemptUseCase,
     private readonly closeUseCase: ClosePaymentAttemptUseCase,
     private readonly verifyUseCase: VerifyPaymentStatusUseCase,
+    private readonly createCardPaymentUseCase: CreateCardPaymentUseCase,
+    @Inject(PAYMENT_GATEWAY_PORT)
+    private readonly gateway: PaymentGatewayPort,
   ) {}
 
   private parseAttemptNumber(value: string): 1 | 2 | 3 {
@@ -40,6 +53,35 @@ export class PaymentsController {
       throw new BadRequestException('El número de intento debe ser 1, 2 o 3.');
     }
     return parsed as 1 | 2 | 3;
+  }
+
+  @Get('payments/client-config')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('CHECKOUT_CREATE')
+  @ApiOperation({ summary: 'Obtener configuración pública de pago (tokenización y aceptación)' })
+  async getClientConfig() {
+    return this.gateway.getClientPaymentConfig();
+  }
+
+  @Post('payments/transactions')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('CHECKOUT_CREATE')
+  @ApiOperation({ summary: 'Crear transacción de pago con tarjeta cifrada (JWE)' })
+  async createCardPayment(
+    @CurrentActor() actor: CurrentActorInfo,
+    @Body() dto: CreateCardPaymentDto,
+  ) {
+    const result = await this.createCardPaymentUseCase.execute({
+      orderId: dto.orderId,
+      ownerId: actor.id,
+      ownerType: actor.identityType,
+      encryptedCardPayload: dto.encryptedCardPayload,
+      acceptanceToken: dto.acceptanceToken,
+      acceptPersonalAuth: dto.acceptPersonalAuth,
+      installments: dto.installments,
+    });
+    if (!result.ok) throw result.error;
+    return result.value;
   }
 
   @Post('orders/:orderId/attempts')

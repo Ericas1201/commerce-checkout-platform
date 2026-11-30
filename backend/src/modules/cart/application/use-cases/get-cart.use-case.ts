@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { AppError } from '../../../../shared/errors/app-error';
 import { ok, Result } from '../../../../shared/result/result';
+import { toWompiAmount } from '../../../../shared/payments/to-wompi-amount';
 import {
   CATALOG_REPOSITORY_PORT,
   type CatalogRepositoryPort,
@@ -39,9 +41,11 @@ export interface CartSummaryOutput {
   items: CartItemDetailOutput[];
   totalItems: number;
   subtotalCents: number;
+  baseFeeCents: number;
+  shippingFeeCents: number;
   totalCents: number;
-  hasShippingCost: false;
-  hasBaseCharges: false;
+  hasShippingCost: boolean;
+  hasBaseCharges: boolean;
 }
 
 export interface GetCartInput {
@@ -58,6 +62,7 @@ export class GetCartUseCase {
     private readonly catalogRepository: CatalogRepositoryPort,
     @Inject(INVENTORY_REPOSITORY_PORT)
     private readonly inventoryRepository: InventoryRepositoryPort,
+    private readonly configService: ConfigService,
   ) {}
 
   async execute(
@@ -130,6 +135,14 @@ export class GetCartUseCase {
       };
     });
 
+    const baseFeeCents = toWompiAmount(
+      Number(this.configService.get('PAYMENT_BASE_FEE_COP', 0)),
+    );
+    const shippingFeeCents = toWompiAmount(
+      Number(this.configService.get('PAYMENT_SHIPPING_FEE_COP', 0)),
+    );
+    const totalCents = subtotalCents + baseFeeCents + shippingFeeCents;
+
     return ok({
       id: cart.id,
       status: cart.status,
@@ -138,9 +151,11 @@ export class GetCartUseCase {
       items: itemsDetail,
       totalItems,
       subtotalCents,
-      totalCents: subtotalCents, // Sin envío ni cargos base
-      hasShippingCost: false,
-      hasBaseCharges: false,
+      baseFeeCents,
+      shippingFeeCents,
+      totalCents,
+      hasShippingCost: shippingFeeCents > 0,
+      hasBaseCharges: baseFeeCents > 0,
     });
   }
 }

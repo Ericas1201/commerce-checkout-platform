@@ -143,7 +143,9 @@ describe('Payment result processing, close and verify (T047)', () => {
       execute: jest.fn().mockResolvedValue({ ok: true, value: {} }),
     };
     gateway = {
-      createWidgetParameters: jest.fn(),
+      getClientPaymentConfig: jest.fn(),
+      tokenizeCard: jest.fn(),
+      createCardTransaction: jest.fn(),
       verifyWebhookSignature: jest.fn(),
       parseWebhookEvent: jest.fn(),
       getTransactionStatus: jest.fn().mockResolvedValue({

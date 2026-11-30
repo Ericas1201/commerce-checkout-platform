@@ -22,6 +22,8 @@ export interface CheckoutQuoteItemOutput {
 export interface CheckoutQuoteOutput {
   items: CheckoutQuoteItemOutput[];
   subtotalCents: number;
+  baseFeeCents: number;
+  shippingFeeCents: number;
   totalCents: number;
   priceChanged: boolean;
   blockedSkus: string[];
@@ -76,6 +78,8 @@ export class CreateCheckoutQuoteUseCase {
         subtotalCents: item.subtotalCents,
       })),
       subtotalCents: cart.subtotalCents,
+      baseFeeCents: cart.baseFeeCents,
+      shippingFeeCents: cart.shippingFeeCents,
       totalCents: cart.totalCents,
       priceChanged,
       blockedSkus,

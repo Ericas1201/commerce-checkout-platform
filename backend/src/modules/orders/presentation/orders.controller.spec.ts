@@ -68,7 +68,6 @@ describe('Checkout & Orders Controllers HTTP (Integration)', () => {
       execute: jest.fn().mockResolvedValue(
         ok({
           order: { id: 'order-1', status: 'PENDING_PAYMENT' },
-          paymentAttempt: { attemptNumber: 1 },
           guestOrderToken: null,
           quote: { totalCents: 100000 },
         }),
@@ -225,15 +224,15 @@ describe('Checkout & Orders Controllers HTTP (Integration)', () => {
     expect(stockRes.body.code).toBe('PRODUCT_UNAVAILABLE');
   });
 
-  it('POST /api/checkout/orders retorna 201 con intento -1', async () => {
+  it('POST /api/checkout/orders retorna 201 con orden y quote', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/checkout/orders')
       .set('Authorization', 'Bearer user-token')
       .send(validOrderDto)
       .expect(201);
 
-    expect(res.body.paymentAttempt.attemptNumber).toBe(1);
     expect(res.body.order.status).toBe('PENDING_PAYMENT');
+    expect(res.body).not.toHaveProperty('paymentAttempt');
   });
 
   it('GET /api/orders lista historial vacío y bloquea GUEST', async () => {

@@ -170,6 +170,10 @@ describe('CartController HTTP (Integration)', () => {
           provide: CLOCK_PORT,
           useValue: { now: () => new Date('2026-11-29T12:00:00.000Z') },
         },
+        {
+          provide: require('@nestjs/config').ConfigService,
+          useValue: { get: jest.fn((_k: string, d?: unknown) => d) },
+        },
         JwtPermissionsGuard,
         GetCartUseCase,
         AddCartItemUseCase,

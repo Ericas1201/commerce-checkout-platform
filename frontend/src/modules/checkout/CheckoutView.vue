@@ -3,19 +3,21 @@ import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import ErrorBanner from "@/shared/components/ErrorBanner.vue";
 import LoadingOverlay from "@/shared/components/LoadingOverlay.vue";
-import { http } from "@/shared/api/http-client";
-import { ApiError } from "@/shared/api/http-client";
 import {
   createCheckoutQuote,
   createOrder,
+  createCardPayment,
+  getPaymentClientConfig,
   toCheckoutErrorMessage,
   type CheckoutQuote,
   type CreateOrderInput,
+  type PaymentClientConfig,
 } from "@/modules/checkout/checkout.service";
-import {
-  openPaymentProviderWidget,
-  type PaymentProviderWidgetParameters,
-} from "@/modules/checkout/payment-provider-widget.service";
+import { encryptCardToJwe } from "@/modules/checkout/wompi-card-encryption.service";
+import CardPaymentModal, {
+  type CardFormValue,
+} from "@/modules/checkout/CardPaymentModal.vue";
+import PaymentSummaryModal from "@/modules/checkout/PaymentSummaryModal.vue";
 import { formatCop } from "@/modules/catalog/catalog.service";
 
 const router = useRouter();
@@ -36,16 +38,17 @@ const loadingQuote = ref(true);
 const creatingOrder = ref(false);
 const errorMessage = ref("");
 const orderId = ref<string | null>(null);
-const attemptNumber = ref(1);
-const widgetParameters = ref<PaymentProviderWidgetParameters | null>(null);
-const widgetMessage = ref("");
-const retrying = ref(false);
-const canRetry = ref(true);
+const guestOrderToken = ref<string | null>(null);
+const paymentConfig = ref<PaymentClientConfig | null>(null);
+const cardModalVisible = ref(false);
+const summaryModalVisible = ref(false);
+const pendingCard = ref<CardFormValue | null>(null);
+const paying = ref(false);
+const statusMessage = ref("");
 
 async function loadQuote(): Promise<void> {
   loadingQuote.value = true;
   errorMessage.value = "";
-
   try {
     quote.value = await createCheckoutQuote();
   } catch (error) {
@@ -61,80 +64,55 @@ async function refreshQuote(): Promise<void> {
   formData.value.confirmPrice = false;
 }
 
-async function submit(): Promise<void> {
+function canStartCheckout(): boolean {
   if (!quote.value) {
     errorMessage.value = "No hay cotización disponible.";
-    return;
+    return false;
   }
-
   if (quote.value.blockedSkus.length > 0) {
     errorMessage.value = `Productos sin stock suficiente: ${quote.value.blockedSkus.join(", ")}.`;
-    return;
+    return false;
   }
-
   if (quote.value.priceChanged && !formData.value.confirmPrice) {
     errorMessage.value = "Confirma el nuevo precio antes de continuar.";
-    return;
+    return false;
   }
+  return true;
+}
 
+async function ensureOrder(): Promise<boolean> {
+  if (orderId.value) return true;
   creatingOrder.value = true;
   errorMessage.value = "";
-
   try {
     const result = await createOrder({
       ...formData.value,
       shippingNotes: formData.value.shippingNotes || undefined,
       confirmPrice: formData.value.confirmPrice,
     });
-
     orderId.value = result.order.id;
-    attemptNumber.value = result.paymentAttempt.attemptNumber;
-    widgetParameters.value =
-      (result.paymentAttempt.widgetParameters as
-        PaymentProviderWidgetParameters | undefined) ?? null;
+    guestOrderToken.value = result.guestOrderToken;
+    quote.value = result.quote;
+    return true;
+  } catch (error) {
+    errorMessage.value = toCheckoutErrorMessage(error);
+    return false;
+  } finally {
+    creatingOrder.value = false;
+  }
+}
 
-    if (widgetParameters.value) {
-      await openPaymentProviderWidget(widgetParameters.value, {
-        onResult: (transaction) => {
-          widgetMessage.value = `Pago ${transaction.status ?? "registrado"}.`;
-          void router.push({
-            name: "order-result",
-            query: {
-              id: result.order.id,
-              token: result.guestOrderToken ?? undefined,
-              paymentProviderTransactionId: transaction.id,
-            },
-          });
-        },
-        onClose: async () => {
-          if (!orderId.value) {
-            return;
-          }
-
-          try {
-            const closeResult = await http.post<{ cancelledOrder?: boolean }>(
-              `/orders/${orderId.value}/attempts/${attemptNumber.value}/close`,
-              {},
-            );
-            canRetry.value =
-              !closeResult.data.cancelledOrder && attemptNumber.value < 3;
-            widgetMessage.value = closeResult.data.cancelledOrder
-              ? "El intento fue cerrado y la compra fue cancelada."
-              : "Widget cerrado. Puedes generar un nuevo intento de inmediato.";
-          } catch (error) {
-            widgetMessage.value = toCheckoutErrorMessage(error);
-          }
-        },
-      });
-    } else {
-      await router.push({
-        name: "order-result",
-        query: {
-          id: result.order.id,
-          token: result.guestOrderToken ?? undefined,
-        },
-      });
+async function openCardPayment(): Promise<void> {
+  if (!canStartCheckout()) return;
+  creatingOrder.value = true;
+  errorMessage.value = "";
+  try {
+    if (!paymentConfig.value) {
+      paymentConfig.value = await getPaymentClientConfig();
     }
+    const ok = await ensureOrder();
+    if (!ok) return;
+    cardModalVisible.value = true;
   } catch (error) {
     errorMessage.value = toCheckoutErrorMessage(error);
   } finally {
@@ -142,77 +120,52 @@ async function submit(): Promise<void> {
   }
 }
 
-async function retryPayment(): Promise<void> {
-  if (!orderId.value) {
-    return;
-  }
+function onCardSubmit(card: CardFormValue): void {
+  pendingCard.value = card;
+  cardModalVisible.value = false;
+  summaryModalVisible.value = true;
+}
 
-  retrying.value = true;
+async function pay(): Promise<void> {
+  if (!orderId.value || !pendingCard.value || !paymentConfig.value) return;
+  paying.value = true;
   errorMessage.value = "";
-
+  statusMessage.value = "Cifrando datos de tarjeta...";
   try {
-    const response = await http.post<{
-      attemptNumber: number;
-      widgetParameters?: PaymentProviderWidgetParameters;
-    }>(`/orders/${orderId.value}/attempts`, {});
-
-    attemptNumber.value = response.data.attemptNumber;
-    widgetParameters.value = response.data.widgetParameters ?? null;
-
-    if (widgetParameters.value) {
-      await openPaymentProviderWidget(widgetParameters.value, {
-        onResult: (transaction) => {
-          widgetMessage.value = `Pago ${transaction.status ?? "registrado"}.`;
-          void router.push({
-            name: "order-result",
-            query: {
-              id: orderId.value ?? undefined,
-              paymentProviderTransactionId: transaction.id,
-            },
-          });
-        },
-        onClose: async () => {
-          if (!orderId.value) {
-            return;
-          }
-
-          try {
-            const closeResult = await http.post<{ cancelledOrder?: boolean }>(
-              `/orders/${orderId.value}/attempts/${attemptNumber.value}/close`,
-              {},
-            );
-            canRetry.value =
-              !closeResult.data.cancelledOrder && attemptNumber.value < 3;
-            widgetMessage.value = closeResult.data.cancelledOrder
-              ? "El intento fue cerrado y la compra fue cancelada."
-              : "Widget cerrado. Puedes generar un nuevo intento de inmediato.";
-          } catch (error) {
-            widgetMessage.value = toCheckoutErrorMessage(error);
-          }
-        },
-      });
-    }
+    const encryptedCardPayload = await encryptCardToJwe(
+      paymentConfig.value.tokenizationPublicKey,
+      {
+        number: pendingCard.value.number,
+        cvc: pendingCard.value.cvc,
+        expMonth: pendingCard.value.expMonth,
+        expYear: pendingCard.value.expYear,
+        cardHolder: pendingCard.value.cardHolder,
+      },
+    );
+    statusMessage.value = "Procesando pago...";
+    const result = await createCardPayment({
+      orderId: orderId.value,
+      encryptedCardPayload,
+      acceptanceToken: paymentConfig.value.acceptance.acceptanceToken,
+      acceptPersonalAuth: paymentConfig.value.acceptance.acceptPersonalAuth,
+      installments: pendingCard.value.installments,
+    });
+    pendingCard.value = null;
+    summaryModalVisible.value = false;
+    await router.push({
+      name: "order-result",
+      query: {
+        id: orderId.value,
+        token: guestOrderToken.value ?? undefined,
+        transactionId: result.transactionId,
+        attemptNumber: result.attemptNumber,
+      },
+    });
   } catch (error) {
-    if (error instanceof ApiError && error.code === "PRODUCT_UNAVAILABLE") {
-      const items = Array.isArray(error.details.items)
-        ? error.details.items
-        : [];
-      const skus = items
-        .map((item) =>
-          typeof item === "object" && item && "sku" in item
-            ? String(item.sku)
-            : "",
-        )
-        .filter(Boolean);
-      errorMessage.value = skus.length
-        ? `Productos sin stock suficiente: ${skus.join(", ")}.`
-        : toCheckoutErrorMessage(error);
-      canRetry.value = false;
-    } else {
-      errorMessage.value = toCheckoutErrorMessage(error);
-    }
+    errorMessage.value = toCheckoutErrorMessage(error);
+    statusMessage.value = "";
   } finally {
-    retrying.value = false;
+    paying.value = false;
   }
 }
 
@@ -225,6 +178,10 @@ onMounted(loadQuote);
       :visible="loadingQuote || creatingOrder"
       label="Procesando checkout..."
     />
+    <LoadingOverlay
+      :visible="paying"
+      :label="statusMessage || 'Procesando pago de forma segura...'"
+    />
 
     <div class="space-y-4">
       <ErrorBanner
@@ -235,88 +192,74 @@ onMounted(loadQuote);
 
       <form
         class="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-        @submit.prevent="submit"
+        @submit.prevent="openCardPayment"
       >
         <h1 class="text-2xl font-bold text-slate-900">Checkout</h1>
 
-        <label class="block space-y-1">
-          <span class="text-sm font-medium text-slate-700"
+        <label class="block space-y-1"
+          ><span class="text-sm font-medium text-slate-700"
             >Nombre completo</span
-          >
-          <input
+          ><input
             v-model="formData.customerFullName"
             type="text"
             required
             minlength="2"
             class="w-full rounded border border-slate-300 px-3 py-2"
-          />
-        </label>
-
-        <label class="block space-y-1">
-          <span class="text-sm font-medium text-slate-700"
+        /></label>
+        <label class="block space-y-1"
+          ><span class="text-sm font-medium text-slate-700"
             >Correo electrónico</span
-          >
-          <input
+          ><input
             v-model="formData.customerEmail"
             type="email"
             required
             class="w-full rounded border border-slate-300 px-3 py-2"
-          />
-        </label>
-
-        <label class="block space-y-1">
-          <span class="text-sm font-medium text-slate-700">Teléfono</span>
-          <input
+        /></label>
+        <label class="block space-y-1"
+          ><span class="text-sm font-medium text-slate-700">Teléfono</span
+          ><input
             v-model="formData.customerPhone"
             type="tel"
             required
             minlength="7"
             class="w-full rounded border border-slate-300 px-3 py-2"
-          />
-        </label>
-
-        <label class="block space-y-1">
-          <span class="text-sm font-medium text-slate-700"
+        /></label>
+        <label class="block space-y-1"
+          ><span class="text-sm font-medium text-slate-700"
             >Dirección de despacho</span
-          >
-          <input
+          ><input
             v-model="formData.shippingAddressLine"
             type="text"
             required
             minlength="5"
             class="w-full rounded border border-slate-300 px-3 py-2"
-          />
-        </label>
+        /></label>
 
         <div class="grid gap-4 sm:grid-cols-2">
-          <label class="block space-y-1">
-            <span class="text-sm font-medium text-slate-700">Ciudad</span>
-            <input
+          <label class="block space-y-1"
+            ><span class="text-sm font-medium text-slate-700">Ciudad</span
+            ><input
               v-model="formData.shippingCity"
               type="text"
               required
               minlength="2"
               class="w-full rounded border border-slate-300 px-3 py-2"
-            />
-          </label>
-
-          <label class="block space-y-1">
-            <span class="text-sm font-medium text-slate-700">Región</span>
-            <input
+          /></label>
+          <label class="block space-y-1"
+            ><span class="text-sm font-medium text-slate-700">Región</span
+            ><input
               v-model="formData.shippingRegion"
               type="text"
               required
               minlength="2"
               class="w-full rounded border border-slate-300 px-3 py-2"
-            />
-          </label>
+          /></label>
         </div>
 
-        <label class="block space-y-1">
-          <span class="text-sm font-medium text-slate-700"
+        <label class="block space-y-1"
+          ><span class="text-sm font-medium text-slate-700"
             >Notas de entrega</span
-          >
-          <textarea
+          ><textarea
             v-model="formData.shippingNotes"
             rows="3"
             class="w-full rounded border border-slate-300 px-3 py-2"
@@ -341,28 +284,17 @@ onMounted(loadQuote);
             (quote?.priceChanged && !formData.confirmPrice)
           "
         >
-          Crear compra
+          Pagar con tarjeta de crédito
         </button>
 
-        <button
-          v-if="orderId && canRetry"
-          type="button"
-          class="w-full rounded border border-slate-300 px-4 py-2"
-          :disabled="retrying"
-          @click="retryPayment"
-        >
-          {{ retrying ? "Generando intento..." : "Reintentar pago" }}
-        </button>
-
-        <p v-if="widgetMessage" class="text-sm text-slate-600">
-          {{ widgetMessage }}
+        <p v-if="statusMessage" class="text-sm text-slate-600">
+          {{ statusMessage }}
         </p>
       </form>
     </div>
 
     <aside class="space-y-4 rounded-lg border border-slate-200 bg-white p-6">
       <h2 class="text-lg font-semibold text-slate-900">Resumen</h2>
-
       <div v-if="quote" class="space-y-3">
         <div
           v-for="item in quote.items"
@@ -372,22 +304,26 @@ onMounted(loadQuote);
           <span>{{ item.name }} x{{ item.quantity }}</span>
           <span>{{ formatCop(item.subtotalCents) }}</span>
         </div>
-
-        <div class="border-t border-slate-200 pt-3">
-          <div class="flex justify-between font-medium">
-            <span>Subtotal</span>
-            <span>{{ formatCop(quote.subtotalCents) }}</span>
+        <div class="border-t border-slate-200 pt-3 space-y-1">
+          <div class="flex justify-between">
+            <span>Subtotal</span
+            ><span>{{ formatCop(quote.subtotalCents) }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span>Tarifa base</span
+            ><span>{{ formatCop(quote.baseFeeCents) }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span>Envío</span
+            ><span>{{ formatCop(quote.shippingFeeCents) }}</span>
           </div>
           <div class="flex justify-between text-lg font-bold">
-            <span>Total</span>
-            <span>{{ formatCop(quote.totalCents) }}</span>
+            <span>Total</span><span>{{ formatCop(quote.totalCents) }}</span>
           </div>
         </div>
-
         <p v-if="quote.blockedSkus.length" class="text-sm text-red-600">
           Productos sin stock suficiente: {{ quote.blockedSkus.join(", ") }}
         </p>
-
         <button
           type="button"
           class="w-full rounded border border-slate-300 px-4 py-2"
@@ -396,8 +332,24 @@ onMounted(loadQuote);
           Recalcular
         </button>
       </div>
-
       <p v-else class="text-sm text-slate-500">No hay cotización disponible.</p>
     </aside>
+
+    <CardPaymentModal
+      v-if="paymentConfig"
+      v-model:visible="cardModalVisible"
+      :loading="paying"
+      :acceptance-permalink="paymentConfig.acceptance.acceptanceTokenPermalink"
+      :personal-data-permalink="
+        paymentConfig.acceptance.personalDataAuthPermalink
+      "
+      @submit="onCardSubmit"
+    />
+    <PaymentSummaryModal
+      v-model:visible="summaryModalVisible"
+      :loading="paying"
+      :quote="quote"
+      @pay="pay"
+    />
   </section>
 </template>

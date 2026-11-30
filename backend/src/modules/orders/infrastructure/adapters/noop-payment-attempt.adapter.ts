@@ -21,13 +21,8 @@ export class NoopPaymentAttemptAdapter implements PaymentAttemptPort {
       id: randomUUID(),
       orderId: input.orderId,
       attemptNumber: input.attemptNumber,
-      reference,
+      reference: `${input.orderCode}-${input.attemptNumber}`,
       status: 'PENDING',
-      widgetParameters: {
-        reference,
-        amountInCents: input.amountInCents,
-        currency: input.currency,
-      },
     };
   }
 }

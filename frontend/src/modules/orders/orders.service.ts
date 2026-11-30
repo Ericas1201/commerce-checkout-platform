@@ -21,6 +21,8 @@ export interface OrderStatus {
   code: string;
   status: string;
   subtotalCents: number;
+  baseFeeCents: number;
+  shippingFeeCents: number;
   totalCents: number;
   currency: string;
   customerFullName: string;
@@ -61,11 +63,16 @@ export async function listUserOrders(): Promise<UserOrderSummary[]> {
   return response.data.orders ?? [];
 }
 
+export interface PaymentVerificationResult {
+  processed: boolean;
+  reason: string | null;
+}
+
 export async function verifyPayment(
   orderId: string,
   attemptNumber: number,
-): Promise<OrderStatus> {
-  const response = await http.post<OrderStatus>(
+): Promise<PaymentVerificationResult> {
+  const response = await http.post<PaymentVerificationResult>(
     `/orders/${encodeURIComponent(orderId)}/attempts/${attemptNumber}/verify`,
     {},
   );

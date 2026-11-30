@@ -1,10 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   forbidden,
   notFound,
   AppError,
 } from '../../../../shared/errors/app-error';
 import { err, ok, Result } from '../../../../shared/result/result';
+import { toWompiAmount } from '../../../../shared/payments/to-wompi-amount';
 import { CartOwnerType } from '../../../cart/domain/cart';
 import {
   DELIVERY_REPOSITORY_PORT,
@@ -27,6 +29,8 @@ export interface OrderStatusOutput {
   code: string;
   status: Order['status'];
   subtotalCents: number;
+  baseFeeCents: number;
+  shippingFeeCents: number;
   totalCents: number;
   currency: string;
   customerFullName: string;
@@ -57,6 +61,7 @@ export class GetOrderStatusUseCase {
     private readonly orderRepository: OrderRepositoryPort,
     @Inject(DELIVERY_REPOSITORY_PORT)
     private readonly deliveryRepository: DeliveryRepositoryPort,
+    private readonly configService: ConfigService,
   ) {}
 
   async execute(
@@ -79,12 +84,21 @@ export class GetOrderStatusUseCase {
     }
     const delivery = await this.deliveryRepository.findByOrderId(order.id!);
 
+    const baseFeeCents = toWompiAmount(
+      Number(this.configService.get('PAYMENT_BASE_FEE_COP', 0)),
+    );
+    const shippingFeeCents = toWompiAmount(
+      Number(this.configService.get('PAYMENT_SHIPPING_FEE_COP', 0)),
+    );
+
     return ok({
       id: order.id!,
       code: order.code,
       status: order.status,
       subtotalCents: order.subtotalCents,
-      totalCents: order.subtotalCents,
+      baseFeeCents,
+      shippingFeeCents,
+      totalCents: order.subtotalCents + baseFeeCents + shippingFeeCents,
       currency: order.currency,
       customerFullName: order.customerFullName,
       shippingAddressLine: order.shippingAddressLine,

@@ -14,12 +14,13 @@ const REQUIRED_AFTER_NORMALIZE = [
   'PAYMENT_WAIT_MINUTES',
   'SEED_PRODUCTS_URL',
   'SEED_PRICE_MULTIPLIER_COP',
+  'PAYMENT_BASE_FEE_COP',
+  'PAYMENT_SHIPPING_FEE_COP',
   'PAYMENT_PROVIDER_API_BASE_URL',
   'PAYMENT_PROVIDER_PUBLIC_KEY',
   'PAYMENT_PROVIDER_PRIVATE_KEY',
   'PAYMENT_PROVIDER_INTEGRITY_SECRET',
   'PAYMENT_PROVIDER_EVENTS_SECRET',
-  'PAYMENT_PROVIDER_REDIRECT_URL',
   'CORS_ORIGINS',
   'ARGON2_MEMORY_KIB',
   'ARGON2_TIME_COST',
@@ -47,12 +48,13 @@ const TEST_DEFAULTS: Record<string, string> = {
   PAYMENT_WAIT_MINUTES: '5',
   SEED_PRODUCTS_URL: 'https://dummyjson.com/products?limit=30',
   SEED_PRICE_MULTIPLIER_COP: '100000',
+  PAYMENT_BASE_FEE_COP: '0',
+  PAYMENT_SHIPPING_FEE_COP: '0',
   PAYMENT_PROVIDER_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
   PAYMENT_PROVIDER_PUBLIC_KEY: 'pub_stagtest_test',
   PAYMENT_PROVIDER_PRIVATE_KEY: 'prv_stagtest_test',
   PAYMENT_PROVIDER_INTEGRITY_SECRET: 'stagtest_integrity_test',
   PAYMENT_PROVIDER_EVENTS_SECRET: 'stagtest_events_test',
-  PAYMENT_PROVIDER_REDIRECT_URL: 'http://localhost:5173/checkout/result',
   CORS_ORIGINS: 'http://localhost:5173',
   ARGON2_MEMORY_KIB: '65536',
   ARGON2_TIME_COST: '3',
@@ -98,6 +100,11 @@ export function validateEnv(
     env.SEED_PRICE_MULTIPLIER_COP,
     'SEED_PRICE_MULTIPLIER_COP',
   );
+  assertNonNegativeInteger(env.PAYMENT_BASE_FEE_COP, 'PAYMENT_BASE_FEE_COP');
+  assertNonNegativeInteger(
+    env.PAYMENT_SHIPPING_FEE_COP,
+    'PAYMENT_SHIPPING_FEE_COP',
+  );
   assertPositiveInteger(env.ARGON2_MEMORY_KIB, 'ARGON2_MEMORY_KIB');
   assertPositiveInteger(env.ARGON2_TIME_COST, 'ARGON2_TIME_COST');
   assertPositiveInteger(env.ARGON2_PARALLELISM, 'ARGON2_PARALLELISM');
@@ -105,10 +112,6 @@ export function validateEnv(
   assertPositiveInteger(env.ARGON2_SALT_LENGTH, 'ARGON2_SALT_LENGTH');
   assertHttpsUrl(env.SEED_PRODUCTS_URL, 'SEED_PRODUCTS_URL');
   assertPaymentProviderBaseUrl(env.PAYMENT_PROVIDER_API_BASE_URL);
-  assertHttpUrl(
-    env.PAYMENT_PROVIDER_REDIRECT_URL,
-    'PAYMENT_PROVIDER_REDIRECT_URL',
-  );
   assertDatabaseUrl(env.DATABASE_URL);
   assertCors(env.CORS_ORIGINS);
 
@@ -180,6 +183,13 @@ function assertPositiveInteger(value: unknown, name: string): void {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1) {
     throw new Error(`${name} debe ser un entero positivo`);
+  }
+}
+
+function assertNonNegativeInteger(value: unknown, name: string): void {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} debe ser un entero mayor o igual a cero`);
   }
 }
 

@@ -13,6 +13,7 @@ import { PAYMENT_TRANSACTION_REPOSITORY_PORT } from './application/ports/payment
 import { WEBHOOK_RECEIPT_REPOSITORY_PORT } from './application/ports/webhook-receipt-repository.port';
 import {
   ClosePaymentAttemptUseCase,
+  CreateCardPaymentUseCase,
   CreateInitialPaymentAttemptUseCase,
   ProcessPaymentResultUseCase,
   ProcessPaymentProviderWebhookUseCase,
@@ -66,6 +67,7 @@ import { PaymentProviderWebhookController } from './presentation/controllers/pay
     PaymentProviderSandboxAdapter,
     PaymentProviderAttemptAdapter,
     NoopDeliveryCreationAdapter,
+    CreateCardPaymentUseCase,
     CreateInitialPaymentAttemptUseCase,
     RetryPaymentAttemptUseCase,
     ProcessPaymentResultUseCase,
@@ -81,6 +83,7 @@ import { PaymentProviderWebhookController } from './presentation/controllers/pay
     TypeOrmWebhookReceiptRepository,
     DELIVERY_CREATION_PORT,
     PaymentProviderAttemptAdapter,
+    CreateCardPaymentUseCase,
     CreateInitialPaymentAttemptUseCase,
     RetryPaymentAttemptUseCase,
     ProcessPaymentResultUseCase,

@@ -86,9 +86,9 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
-        PAYMENT_PROVIDER_REDIRECT_URL: 'ftp://local',
+        PAYMENT_BASE_FEE_COP: '-1',
       }),
-    ).toThrow('PAYMENT_PROVIDER_REDIRECT_URL debe ser una URL HTTP(S)');
+    ).toThrow('PAYMENT_BASE_FEE_COP debe ser un entero mayor o igual a cero');
     expect(() =>
       validateEnv({
         ...validDevelopmentEnv(),
@@ -129,12 +129,13 @@ function validDevelopmentEnv(): Record<string, string> {
     PAYMENT_WAIT_MINUTES: '5',
     SEED_PRODUCTS_URL: 'https://dummyjson.com/products?limit=30',
     SEED_PRICE_MULTIPLIER_COP: '400000',
+    PAYMENT_BASE_FEE_COP: '0',
+    PAYMENT_SHIPPING_FEE_COP: '0',
     PAYMENT_PROVIDER_API_BASE_URL: 'https://api-sandbox.co.uat.wompi.dev/v1',
     PAYMENT_PROVIDER_PUBLIC_KEY: 'pub_stagtest_replace_me',
     PAYMENT_PROVIDER_PRIVATE_KEY: 'prv_stagtest_replace_me',
     PAYMENT_PROVIDER_INTEGRITY_SECRET: 'stagtest_integrity_replace_me',
     PAYMENT_PROVIDER_EVENTS_SECRET: 'stagtest_events_replace_me',
-    PAYMENT_PROVIDER_REDIRECT_URL: 'http://localhost:5173/checkout/result',
     CORS_ORIGINS: 'http://localhost:5173',
     ARGON2_MEMORY_KIB: '65536',
     ARGON2_TIME_COST: '3',
