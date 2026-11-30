@@ -1,7 +1,9 @@
 # Contrato del webhook de Wompi
 
-**Ruta**: `POST /api/payments/wompi/webhook`  
-**Fuente**: [Widget Checkout Web](https://docs.wompi.co/docs/colombia/widget-checkout-web/)  
+**Ruta**: `POST /api/payments/payment_provider/webhook`
+
+**Fuente**: [Métodos de pago y tokenización](https://docs.wompi.co/en/docs/colombia/metodos-de-pago/) y [Transacciones](https://docs.wompi.co/en/docs/colombia/transacciones/)
+
 **Evento atendido**: `transaction.updated`
 
 ## Validación
@@ -21,7 +23,7 @@ El endpoint recibe el cuerpo crudo necesario para verificar la firma, está excl
 
 ## Idempotencia
 
-La clave es `wompiTransactionId + status + timestamp` del evento válido. Si `webhook_receipts.dedup_key` ya existe, se responde `200` sin descontar, sin liberar y sin cambiar el estado.
+La clave es `paymentProviderTransactionId + status + timestamp` del evento válido. Si `webhook_receipts.dedup_key` ya existe, se responde `200` sin descontar, sin liberar y sin cambiar el estado.
 
 El procesamiento bloquea la fila de `orders` y las filas de `inventory` de sus productos.
 
@@ -53,17 +55,18 @@ No se llama a una API de reembolso.
 
 ## Lo que no confirma el pago y verificación complementaria
 
-La URL de retorno del widget solo lleva al frontend a `GET /orders/{orderId}` o al enlace firmado del invitado. Esa consulta muestra el estado guardado y no cambia la compra a `ACCEPTED` por query params del navegador.
+La respuesta inicial de `POST /api/payments/transactions` suele ser `PENDING` y por sí sola no pasa la compra a `ACCEPTED`. La interfaz no depende de redirecciones del proveedor.
 
-Si el pago fue enviado y el webhook no llega en una ventana de espera (hasta 5 minutos), el comprador puede usar **"Volver a verificar el pago"** (`POST /orders/{orderId}/attempts/{attemptNumber}/verify`): el backend consulta directamente la API de Wompi Sandbox por `wompiTransactionId` (o referencia) y aplica exactamente esta misma transición idempotente.
+Mientras el pago sigue pendiente, el frontend ejecuta polling automático durante hasta 5 minutos e invoca `POST /orders/{orderId}/attempts/{attemptNumber}/verify`. El backend consulta `GET /transactions/{id}` en Wompi y aplica exactamente la misma transición idempotente. El webhook sigue siendo el mecanismo principal cuando está disponible; el polling es su respaldo.
 
-## Parámetros que el backend entrega al widget
+## Integración previa: tokenización y transacción
 
-- `publicKey`
-- `currency`: `COP`
-- `amountInCents`
-- `reference`
-- `signature.integrity`: SHA-256 de `reference + amountInCents + COP + integritySecret`
-- `redirectUrl`
+Antes de poder recibir un resultado por webhook:
 
-No se entregan el secreto de integridad ni el secreto de eventos.
+1. `GET /payments/client-config` entrega al frontend la llave pública de tokenización y los tokens de aceptación.
+2. El frontend cifra temporalmente los datos de tarjeta con JWE (`RSA-OAEP-256` + `A256GCM`) y envía el JWE al backend.
+3. El backend llama `POST /tokens/cards` con `{ payload: <JWE> }` y obtiene un token `tok_*` de un solo uso.
+4. El backend llama `POST /transactions` con `payment_method.type = CARD`, `payment_method.token`, cuotas, tokens de aceptación, monto, moneda y referencia.
+5. La firma de integridad se envía como `signature: <sha256>`, calculada con `reference + amountInCents + COP + integritySecret`.
+
+El backend no entrega al frontend el token `tok_*`, la llave privada, el secreto de integridad ni el secreto de eventos. Tampoco persiste ni registra PAN o CVV.

@@ -37,6 +37,6 @@
 - Wompi se menciona como dependencia de negocio y restricción de la Constitución para el pago, no como una decisión de arquitectura de esta especificación.
 - Las menciones a JWT, PostgreSQL, Vuex, TypeORM y Wompi son restricciones de la Constitución; los detalles de implementación se resolverán en el plan.
 - Los términos token, notificación validada, idempotencia y datos iniciales describen comportamientos o entregables requeridos.
-- La sección de planificación técnica deja el formato del SKU, los límites de las imágenes, las métricas de rendimiento y el mecanismo del proceso de entrega. Ya quedaron aclarados el pago tardío aprobado, el cierre del widget, el carrito vacío, el total sin envío, la sesión de invitado de 7 días, los estados de entrega y el criterio de éxito del intento `-1`.
+- La sección de planificación técnica deja el formato del SKU, los límites de las imágenes, las métricas de rendimiento y el mecanismo del proceso de entrega. Ya quedaron aclarados el pago tardío aprobado, los reintentos de pago, el carrito vacío, el total sin envío, la sesión de invitado de 7 días, los estados de entrega y el criterio de éxito del intento `-1`.
 - Los datos iniciales del catálogo se incluyen como requisito funcional (FR-009) conforme a la Constitución.
 - No se generó código, plan técnico ni tareas.

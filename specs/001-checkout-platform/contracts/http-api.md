@@ -44,11 +44,13 @@ Requieren JWT vigente verificado por el guard de permisos, que extrae `tokenType
 | `PATCH` | `/cart/items/{productId}` | `CART_WRITE` (`GUEST`, `USER`) | Cambia la cantidad |
 | `DELETE` | `/cart/items/{productId}` | `CART_WRITE` (`GUEST`, `USER`) | Quita la línea |
 | `POST` | `/checkout/quotes` | `CHECKOUT_CREATE` (`GUEST`, `USER`) | Recalcula precios y stock. No crea la compra |
-| `POST` | `/checkout/orders` | `CHECKOUT_CREATE` (`GUEST`, `USER`) | Pasa carrito a `CHECKOUT`, crea compra con snapshot completo e intento `-1` |
+| `POST` | `/checkout/orders` | `CHECKOUT_CREATE` (`GUEST`, `USER`) | Pasa carrito a `CHECKOUT`, crea compra con snapshot completo y reserva; no genera un cobro |
+| `GET` | `/payments/client-config` | `CHECKOUT_CREATE` (`GUEST`, `USER`) | Devuelve llave pública, llave pública de tokenización JWE y tokens de aceptación |
+| `POST` | `/payments/transactions` | `CHECKOUT_CREATE` (`GUEST`, `USER`) | Crea intento `PENDING`, tokeniza el JWE en `/tokens/cards` y crea el cobro en `/transactions` |
 | `GET` | `/orders/{orderId}` | `ORDER_READ_OWN` (`GUEST`, `USER`) | Estado de compra, pago, reserva y entrega propios |
 | `POST` | `/orders/{orderId}/attempts` | `PAYMENT_RETRY` (`GUEST`, `USER`) | Crea el intento 2 o 3 |
-| `POST` | `/orders/{orderId}/attempts/{attemptNumber}/close` | `PAYMENT_CLOSE` (`GUEST`, `USER`) | Cerrar el widget cuenta como rechazo y habilita reintento inmediato |
-| `POST` | `/orders/{orderId}/attempts/{attemptNumber}/verify` | `ORDER_VERIFY_PAYMENT` (`GUEST`, `USER`) | Consulta Wompi por `wompiTransactionId` (tras espera/sin webhook) y sincroniza estado de forma idempotente |
+| `POST` | `/orders/{orderId}/attempts/{attemptNumber}/close` | `PAYMENT_CLOSE` (`GUEST`, `USER`) | Cancela un intento pendiente; no participa en el flujo principal de pago con tarjeta |
+| `POST` | `/orders/{orderId}/attempts/{attemptNumber}/verify` | `ORDER_VERIFY_PAYMENT` (`GUEST`, `USER`) | Consulta Wompi por ID de transacción y sincroniza estado de forma idempotente; respalda al webhook durante el polling automático |
 | `GET` | `/me` | `PROFILE_READ` (`USER`) | Perfil propio |
 | `PATCH` | `/me` | `PROFILE_WRITE` (`USER`) | Actualiza perfil propio |
 | `PATCH` | `/me/password` | `PASSWORD_CHANGE` (`USER`) | Cambia la contraseña e incrementa `token_version` |
@@ -75,15 +77,27 @@ Si es válido:
 1. Bloquea las filas de inventario.
 2. Pasa el carrito `ACTIVE` a estado `CHECKOUT` (independientemente del resultado del pago posterior).
 3. Crea `orders` en `PENDING_PAYMENT` con snapshot de contacto y dirección de despacho, las líneas fotografiadas (`sku`, `productName`, `productDescription`, `productMainImageUrl`, `quantity`, `unitPriceCents`) y la reserva `ACTIVE` por 30 minutos configurables.
-4. Crea la transacción `PENDING` con referencia `{code}-1`.
-5. Devuelve los parámetros del widget: referencia, monto en centavos, moneda, llave pública y firma. No devuelve secretos.
-6. Para un invitado, devuelve también el enlace firmado, vigente 30 días configurables.
+4. Reserva inventario y devuelve la compra en `PENDING_PAYMENT`; no crea una transacción de pago.
+5. Para un invitado, devuelve también el enlace firmado, vigente 30 días configurables.
 
 Un carrito vacío responde `422`.
 
-### Siguiente intento, cierre del widget y verificación manual
+### Configuración y pago con tarjeta
 
-`POST /orders/{orderId}/attempts` solo crea la transacción si:
+`GET /payments/client-config` devuelve `publicKey`, `tokenizationPublicKey` y `acceptance` con los tokens y permalinks de aceptación. Las llaves privada, de integridad y de eventos permanecen en backend.
+
+El formulario captura temporalmente los datos de tarjeta y los cifra con JWE compacto (`RSA-OAEP-256` + `A256GCM`). `POST /payments/transactions` recibe:
+
+- `orderId`
+- `encryptedCardPayload`: JWE con `number`, `cvc`, `exp_month`, `exp_year` (dos dígitos) y `card_holder`
+- `acceptanceToken` y `acceptPersonalAuth`
+- `installments`
+
+El backend crea el intento local `PENDING` con referencia `{code}-n`, envía `{ payload: <JWE> }` a `POST /tokens/cards` usando la llave pública del comercio y crea la transacción en `POST /transactions` usando la llave privada. La firma se envía en el campo `signature` como string SHA-256 de `reference + amountInCents + COP + integritySecret`. El token `tok_*`, el PAN y el CVV nunca se devuelven al frontend.
+
+### Reintentos, cancelación y verificación
+
+`POST /orders/{orderId}/attempts` prepara una transacción local para los flujos de reintento compatibles; el cobro efectivo siempre requiere `POST /payments/transactions` con un JWE nuevo. Solo se crea si:
 
 - la anterior está `REJECTED`;
 - el intento nuevo es 2 o 3;
@@ -92,9 +106,9 @@ Un carrito vacío responde `422`.
 
 Si falta stock, no crea la transacción y no consume el número. La respuesta lista cada SKU como disponible o no.
 
-Cerrar el widget con `POST .../close` marca la transacción `PENDING` como `REJECTED` y `closed_by_customer = true`. El cliente puede pedir el siguiente intento **de inmediato sin esperar 5 minutos**, con las condiciones anteriores.
+Cancelar un intento con `POST .../close` marca la transacción local `PENDING` como `REJECTED` y `closed_by_customer = true`. No cancela una transacción aprobada en Wompi.
 
-Si el comprador envió un pago en el widget y no ha llegado el webhook, el frontend espera hasta 5 minutos (`PAYMENT_WAIT_MINUTES = 5`) mostrando el botón **"Volver a verificar el pago"**, el cual invoca `POST /orders/{orderId}/attempts/{attemptNumber}/verify` (con `wompiTransactionId` opcional desde la redirección). El backend consulta el estado real en Wompi Sandbox y aplica la misma transición idempotente que el webhook (`APPROVED`, `DECLINED`, `ERROR`, `VOIDED` o `PENDING`).
+Mientras la compra siga `PENDING_PAYMENT`, la página `/checkout/result` ejecuta polling automático cada 3 segundos durante hasta 5 minutos (`PAYMENT_WAIT_MINUTES = 5`). Si recibió `attemptNumber`, invoca `POST /orders/{orderId}/attempts/{attemptNumber}/verify`; el backend consulta `GET /transactions/{id}` en Wompi y aplica la misma transición idempotente que el webhook (`APPROVED`, `DECLINED`, `ERROR`, `VOIDED` o `PENDING`). No se confirma el pago mediante query params ni redirecciones del navegador.
 
 Una transacción que sigue `PENDING` impide crear otra en paralelo (`ATTEMPT_STILL_PENDING`).
 
@@ -104,7 +118,7 @@ Una compra o carrito de otro usuario responde `404` o `403` sin filtrar datos. U
 
 | Método | Ruta | Autenticación |
 |--------|------|----------------|
-| `POST` | `/payments/wompi/webhook` | Checksum de eventos, no JWT |
+| `POST` | `/payments/payment_provider/webhook` | Checksum de eventos, no JWT |
 
 El detalle del cuerpo y de la idempotencia está en `contracts/wompi-webhook.md`.
 
@@ -134,6 +148,8 @@ Si el JWT `GUEST` todavía no vence, la respuesta incluye `X-Renewed-Access-Toke
 | `ORDER_NOT_REOPENABLE` | 409 | El comprador intenta pagar una compra abandonada |
 | `ATTEMPT_LIMIT_REACHED` | 409 | Ya hubo tres intentos |
 | `ATTEMPT_STILL_PENDING` | 409 | El intento anterior no está rechazado |
+| `CARD_TOKENIZATION_FAILED` | 422 | Wompi rechazó el JWE o los datos cifrados de la tarjeta |
+| `PAYMENT_PROVIDER_ERROR` | 422 | Wompi rechazó la creación de la transacción |
 | `RESERVATION_EXPIRED` | 409 | La reserva ya no está activa |
 | `FORBIDDEN` | 403 | Token de otro tipo o de otro dueño |
 | `INVALID_WEBHOOK` | 401 | Firma de Wompi inválida |

@@ -35,7 +35,7 @@ Usa como referencia:
 - `infra/ec2/.env.example`: dominio y credenciales PostgreSQL para Compose.
 - `infra/ec2/backend.env.example`: configuración de NestJS, CORS y proveedor de pagos.
 
-La contraseña de `DATABASE_URL` debe coincidir con `POSTGRES_PASSWORD`. `CORS_ORIGINS` debe contener el dominio HTTPS del frontend y `PAYMENT_PROVIDER_REDIRECT_URL` debe apuntar a su ruta `/checkout/result`.
+La contraseña de `DATABASE_URL` debe coincidir con `POSTGRES_PASSWORD`. `CORS_ORIGINS` debe contener el dominio HTTPS del frontend. El backend usa `PAYMENT_PROVIDER_PUBLIC_KEY` para tokenizar tarjetas cifradas con JWE y `PAYMENT_PROVIDER_PRIVATE_KEY` para crear y consultar transacciones; no requiere variables de Widget ni URL de redirección del proveedor.
 
 ```bash
 chmod 600 /opt/commerce-checkout-platform/.env \

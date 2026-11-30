@@ -8,7 +8,7 @@ Esta guía comprueba que el entorno y los flujos críticos pueden ejecutarse. No
 - Node.js LTS vigente en el equipo de desarrollo.
 - Docker y Docker Compose.
 - Una cuenta de Wompi Sandbox con llave pública, secreto de integridad y secreto de eventos.
-- El comercio de Wompi debe apuntar el evento `transaction.updated` a `https://<api>/api/payments/wompi/webhook` cuando se pruebe el webhook real. En local puede usarse un túnel HTTPS.
+- El comercio de Wompi debe apuntar el evento `transaction.updated` a `https://<api>/api/payments/payment_provider/webhook` cuando se pruebe el webhook real. En local puede usarse un túnel HTTPS; la página de resultado también sincroniza mediante polling.
 
 ## Variables
 
@@ -120,12 +120,12 @@ Los detalles de campos están en `data-model.md` y `contracts/http-api.md`.
 3. **Renovación**: una petición antes de 7 días devuelve `X-Renewed-Access-Token`. Un JWT vencido no recupera el carrito.
 4. **Login**: un carrito de invitado con productos reemplaza el del usuario y no mezcla ambos. Uno vacío no lo reemplaza. Las compras del invitado no aparecen en el historial del usuario.
 5. **Precio**: si el precio cambia entre la cotización y la compra, sin `confirmPrice`, la respuesta es `409` y no hay pedido.
-6. **Checkout**: el backend calcula el subtotal, pasa el carrito a estado `CHECKOUT` y guarda en la orden el snapshot de contacto/dirección y productos (`sku`, nombre, descripción e imagen principal). La referencia termina en `-1`. El frontend no recibe secretos.
-7. **Cierre del widget**: el intento pasa a `REJECTED`. Con stock y reserva vigente, el siguiente intento usa `-2` o `-3` de inmediato sin esperar 5 minutos.
+6. **Checkout**: el backend calcula el subtotal, pasa el carrito a estado `CHECKOUT` y guarda en la orden el snapshot de contacto/dirección y productos (`sku`, nombre, descripción e imagen principal). La transacción local se crea al pulsar **Pagar**, con referencia terminada en `-1`. El frontend no recibe secretos.
+7. **Pago con tarjeta**: `GET /payments/client-config` entrega la llave pública de tokenización y aceptación; el frontend cifra la tarjeta con JWE; `POST /payments/transactions` tokeniza en `/tokens/cards` y crea el cobro en `/transactions`. El backend nunca recibe PAN/CVV en claro ni expone `tok_*`.
 8. **Tercer rechazo**: la compra queda `CANCELLED` y la reserva `RELEASED`.
 9. **Vencimiento**: a los 30 minutos sin `APPROVED`, la compra queda `ABANDONED` y el stock reservado vuelve.
-10. **Webhook tardío aprobado y verificación manual**: la compra pasa a `ACCEPTED`. Si hay stock, se descuenta una vez y nace la entrega en preparación. Si no hay, no se descuenta, no se crea entrega automática y la respuesta de consulta muestra los SKU no disponibles. Un segundo evento igual no descuenta otra vez. Si el webhook demora hasta 5 minutos tras enviar el pago, el botón "Volver a verificar el pago" consulta a Wompi desde el backend por `wompiTransactionId`.
-11. **Redirección**: volver del widget no pasa la compra a `ACCEPTED`.
+10. **Webhook tardío aprobado y verificación automática**: la compra pasa a `ACCEPTED`. Si hay stock, se descuenta una vez y nace la entrega en preparación. Si no hay, no se descuenta, no se crea entrega automática y la respuesta de consulta muestra los SKU no disponibles. Un segundo evento igual no descuenta otra vez. Mientras el pago está pendiente, `/checkout/result` consulta periódicamente `/verify` durante hasta 5 minutos como respaldo del webhook.
+11. **Confirmación segura**: una respuesta `PENDING`, una recarga o cualquier query param no pasan la compra a `ACCEPTED`; solo el webhook validado o la consulta backend a `GET /transactions/{id}` aplican el resultado.
 12. **Entrega**: una compra aceptada nace en preparación y el scheduler la pasa a enviado y luego a entregado, con 30 minutos entre estados.
 13. **Usuario**: cerrar sesión invalida el token y el siguiente login recupera el carrito.
 

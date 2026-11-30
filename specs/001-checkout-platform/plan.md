@@ -6,7 +6,7 @@
 
 ## Summary
 
-La plataforma es una SPA Vue 3 y un monolito modular NestJS. El comprador, invitado o registrado, recorre el catálogo, arma un carrito persistido en PostgreSQL y paga el subtotal con el widget de Wompi Sandbox. El backend firma el intento, reserva el inventario 30 minutos y solo acepta la compra con un webhook válido. Vuex guarda el estado visual y el token; no es la fuente de verdad del carrito.
+La plataforma es una SPA Vue 3 y un monolito modular NestJS. El comprador, invitado o registrado, recorre el catálogo, arma un carrito persistido en PostgreSQL y paga con tarjeta mediante JWE, tokenización en `/tokens/cards` y creación de cobros en `/transactions` de Wompi Sandbox. El backend crea el intento `PENDING` al pulsar **Pagar**, firma el cobro, reserva el inventario 30 minutos y confirma mediante webhook validado o consulta automática de estado. Vuex guarda el estado visual y el token; no es la fuente de verdad del carrito ni almacena datos de tarjeta.
 
 Las decisiones de investigación están en [research.md](./research.md). El modelo relacional está en [data-model.md](./data-model.md). Los contratos están en [contracts/](./contracts/). La validación de entorno está en [quickstart.md](./quickstart.md).
 
@@ -39,7 +39,7 @@ Las decisiones de investigación están en [research.md](./research.md). El mode
 | Frontend Vue 3 SPA, Vue Router, Vuex 4, PrimeVue 4, Tailwind, SCSS SMACSS, Axios, Jest | Pasa |
 | Backend NestJS, Clean Architecture, hexagonal, ROP, TypeORM, PostgreSQL, Swagger, Jest | Pasa |
 | Carrito en PostgreSQL; Vuex solo estado visual | Pasa. El avance visual del checkout también vive en Vuex y no guarda datos de tarjeta |
-| Wompi Sandbox, widget oficial, firma y referencia en backend, webhook como confirmación | Pasa |
+| Wompi Sandbox, JWE, tokenización y transacciones en backend, webhook como confirmación | Pasa |
 | Dominios de catálogo, clientes, carrito, compras, inventario, pagos y entregas | Pasa |
 | Cobertura superior al 80 % y documentación en español | Pasa |
 | Despliegue AWS sencillo y económico | Pasa con la topología de [research.md](./research.md) |
@@ -61,13 +61,13 @@ flowchart LR
   wompi[Wompi Sandbox]
   browser -->|Axios JWT| api
   api -->|TypeORM| db
-  api -->|parámetros del widget| browser
-  browser -->|Widget Checkout Web| wompi
+  api -->|llave pública JWE y aceptación| browser
+  browser -->|tarjeta cifrada JWE| api
+  api -->|POST /tokens/cards + POST /transactions| wompi
   wompi -->|webhook firmado| api
-  wompi -->|redirección sin confirmar| browser
 ```
 
-El navegador nunca firma ni confirma el pago. PostgreSQL es la fuente de verdad del catálogo, el carrito, la compra, la reserva y la entrega. Wompi es la fuente del resultado del cobro, después de validar el webhook.
+El navegador nunca firma el cobro, recibe la llave privada ni confirma el pago por su cuenta. PostgreSQL es la fuente de verdad del catálogo, el carrito, la compra, la reserva y la entrega. Wompi es la fuente del resultado del cobro, después de validar el webhook o consultar el estado desde backend. El PAN/CVV solo se manipulan temporalmente en el formulario para producir el JWE y no se almacenan.
 
 ### Módulos de NestJS
 
@@ -80,7 +80,7 @@ Cada módulo tiene `domain`, `application`, `infrastructure` y `presentation`. L
 | `cart` | Carrito del dueño y transferencia al iniciar sesión | No descuenta inventario |
 | `orders` | Cotización, creación de la compra y consulta | No habla con Wompi |
 | `inventory` | Disponible, reserva, liberación y descuento | No decide el estado del pago |
-| `payments` | Referencia, firma, intentos y webhook | No calcula el catálogo |
+| `payments` | Configuración JWE, tokenización, transacciones, referencia, firma, intentos y webhook | No calcula el catálogo |
 | `deliveries` | Estados de preparación, envío y entrega | No sigue transportadoras |
 
 `orders` orquesta a `inventory` y `payments` mediante puertos de aplicación. `payments` no escribe cantidades de inventario; pide el caso de uso de inventario. Así un webhook aprobado no duplica la regla de stock.
@@ -119,7 +119,7 @@ Dentro de cada módulo:
 
 - **Domain**: entidades, value objects y errores de negocio. Sin Nest, sin TypeORM y sin HTTP.
 - **Application**: casos de uso que devuelven `Result`. Puertos de repositorio y de reloj.
-- **Infrastructure**: entidades TypeORM, mappers, repositorios y el adaptador de firma Wompi.
+- **Infrastructure**: entidades TypeORM, mappers, repositorios y el adaptador Wompi para tokenización, transacciones, firma y consulta de estado.
 - **Presentation**: controladores, DTO con class-validator, guards y el mapeo de `Result` a HTTP.
 
 Guards: `JwtPermissionsGuard` con `@RequirePermissions(...)`. Verifica el JWT, lee `tokenType` (`GUEST` o `USER`), `sub` (`userId` o `guestSessionId`) y `tokenVersion`, y valida los permisos requeridos contra la tabla `identity_permissions` en PostgreSQL sin transportar permisos dentro del JWT. Un filtro global convierte fallos técnicos no previstos. Un interceptor agrega el identificador de correlación y, para el invitado vigente, la cabecera `X-Renewed-Access-Token`.
@@ -161,7 +161,7 @@ Vuex se divide en módulos de interfaz:
 - `cartView`: copia de lectura del último `GET /cart`, indicadores de carga y líneas omitidas en la transferencia.
 - `checkoutView`: paso visual del asistente y la cotización mostrada. No guarda PAN ni CVV.
 
-Axios pone el Bearer, renueva el token de invitado desde la cabecera y normaliza el cuerpo de error. El widget oficial se abre con los parámetros del backend.
+Axios pone el Bearer, renueva el token de invitado desde la cabecera y normaliza el cuerpo de error. `CardPaymentModal.vue` aplica máscara y validaciones; `wompi-card-encryption.service.ts` genera el JWE; `CheckoutView.vue` envía el JWE a `/payments/transactions`; `PaymentSummaryModal.vue` confirma el cobro y `OrderResultView.vue` consulta automáticamente el estado.
 
 Rutas: catálogo, detalle, carrito, checkout, resultado de pago, login, registro, perfil, historial y consulta de invitado por token.
 
@@ -177,8 +177,9 @@ Rutas: catálogo, detalle, carrito, checkout, resultado de pago, login, registro
 | Reserva de 30 minutos | `reservation_expires_at` y scheduler |
 | Tres intentos, referencias `-1`, `-2`, `-3` | Único `(order_id, attempt_number)` |
 | Revalidar stock antes del intento 2 y 3 | El caso de uso no inserta la transacción si falta stock y no consume el número |
-| Cerrar el widget | Marca el intento `REJECTED` y permite el siguiente de inmediato sin esperar 5 minutos si la reserva sigue activa |
-| Espera y revalidación manual en pago pendiente | Ventana de 5 minutos (`PAYMENT_WAIT_MINUTES`) con botón "Volver a verificar el pago" contra Wompi por `wompiTransactionId` |
+| Cancelar formulario antes de pagar | No crea intento ni transacción; el cobro local se crea únicamente al pulsar **Pagar** |
+| Reintentos de pago | Cada `POST /payments/transactions` usa un JWE nuevo y una referencia `-1`, `-2` o `-3`; un `PENDING` bloquea intentos paralelos |
+| Espera y revalidación de pago pendiente | Polling automático de hasta 5 minutos en `/checkout/result` mediante `/verify` contra Wompi por ID de transacción |
 | No reabrir una compra abandonada | El comprador recibe `ORDER_NOT_REOPENABLE`. Solo el webhook `APPROVED` o verificación backend contra Wompi puede pasarla a `ACCEPTED` |
 | Pago tardío aprobado | Revalida stock, descuenta una vez o guarda los SKU faltantes. Sin entrega automática si faltó stock y sin reembolso |
 | Webhook duplicado | `webhook_receipts.dedup_key` |

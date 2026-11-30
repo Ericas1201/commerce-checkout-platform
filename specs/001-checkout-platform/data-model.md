@@ -210,10 +210,10 @@ Fotografía inmutable de la compra. No sigue ediciones posteriores del catálogo
 | `amount_cents` | igual al `subtotal_cents` de la compra |
 | `currency` | `COP`, no nulo |
 | `status` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
-| `wompi_transaction_id` | único si no es nulo |
-| `integrity_signature` | no se persiste el secreto; puede persistirse el hash entregado al widget |
-| `closed_by_customer` | booleano, cierre del widget |
-| `last_verified_at` | nulo hasta consultar manualmente o por webhook a Wompi |
+| `payment_provider_transaction_id` | ID devuelto por Wompi tras `POST /transactions`; único si no es nulo |
+| `integrity_signature` | Hash SHA-256 usado para crear la transacción; nunca contiene el secreto |
+| `closed_by_customer` | booleano, cancelación local del intento |
+| `last_verified_at` | nulo hasta sincronizar por webhook o consulta automática a Wompi |
 
 Único `(order_id, attempt_number)`. Como máximo tres filas por compra.
 
@@ -222,7 +222,7 @@ Fotografía inmutable de la compra. No sigue ediciones posteriores del catálogo
 | Columna | Restricción |
 |---------|-------------|
 | `id` | UUID, PK |
-| `dedup_key` | único: `wompi_transaction_id + status + timestamp` del evento válido |
+| `dedup_key` | único: `payment_provider_transaction_id + status + timestamp` del evento válido |
 | `payload_hash` | no nulo |
 | `processed_at` | no nulo |
 
@@ -297,7 +297,7 @@ El comprador no dispara `ABANDONED → ACCEPTED`. No hay salida de `CANCELLED`.
 ### Transacción
 
 ```text
-PENDING --DECLINED o ERROR o cierre del widget--> REJECTED
+PENDING --DECLINED o ERROR o cancelación local--> REJECTED
 PENDING --VOIDED--> CANCELLED
 PENDING --APPROVED--> APPROVED
 ```

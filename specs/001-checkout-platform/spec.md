@@ -22,7 +22,7 @@ Permitir que visitantes e invitados exploren un catálogo con SKU e imágenes, g
 - Q: ¿Cuánto tiempo debe permanecer reservado el inventario si el pago no se confirma, y qué ocurre al vencer ese plazo? → A: 30 minutos, configurables. Al vencer sin confirmación validada, se libera el inventario y la compra pasa a abandonada, sin descontar inventario en ese momento.
 - Q: Cuando el comprador reintenta un pago rechazado o una compra abandonada, ¿qué se crea? → A: Transacción nueva con referencia nueva terminada en `-1`, `-2` o `-3`, según el intento. Hay tres intentos. Antes de generar el siguiente, se valida el stock y se informa qué productos están disponibles. El comprador no puede reabrir una compra abandonada. Si los tres intentos se rechazan, la compra pasa a cancelada.
 - Q: Si la reserva ya venció y Wompi marca el pago como aprobado, ¿qué pasa con la compra? → A: La compra pasa a aceptada y se revalida la disponibilidad. Si todos los productos están disponibles, se descuenta el inventario una sola vez. Si alguno no está disponible, no se descuenta inventario.
-- Q: ¿Qué ocurre si el comprador cierra el widget antes de un resultado de pago? → A: Cerrar el widget cuenta como rechazo de ese intento y permite generar el siguiente de inmediato, si quedan intentos, la reserva sigue vigente y el stock está disponible.
+- Q: ¿Qué ocurre si el comprador cancela el formulario antes de pagar? → A: No se crea transacción ni se consume un intento. El intento `PENDING` se crea únicamente al pulsar **Pagar**.
 - Q: Si el invitado inicia sesión con el carrito vacío o con productos no disponibles, ¿qué pasa con el carrito del usuario? → A: Un carrito de invitado vacío no reemplaza el del usuario. Si tiene productos, lo reemplaza; las líneas no disponibles se retiran y se informan. No hay confirmación visual previa: el inicio de sesión es la acción explícita y se muestra el resultado.
 - Q: ¿De qué se compone el total en esta versión? → A: Solo del subtotal de productos. No hay costo de envío ni cargos base.
 - Q: ¿Cuánto dura la sesión de invitado y qué pasa con el carrito al expirar o al cerrar sesión? → A: El JWT de invitado dura 7 días y se renueva con el uso mientras no haya expirado. Al expirar, esa identidad no recupera el carrito y un invitado nuevo empieza con otro. Cerrar sesión de un usuario registrado invalida su token y conserva su carrito.
@@ -34,7 +34,7 @@ Permitir que visitantes e invitados exploren un catálogo con SKU e imágenes, g
 - **Visitante**: persona que navega el catálogo sin una sesión iniciada.
 - **Invitado**: visitante con una identidad anónima que puede comprar sin registrarse.
 - **Usuario registrado**: persona con una cuenta que inicia sesión y accede a su perfil, carrito e historial de compras.
-- **Sistema de pagos Wompi**: proveedor externo de pagos en modo Sandbox, Widget Checkout Web y notificaciones de eventos.
+- **Sistema de pagos Wompi**: proveedor externo en modo Sandbox, tokenización de tarjetas cifradas con JWE, creación y consulta de transacciones, y notificaciones de eventos.
 - **Sistema de inventario**: responsable de las existencias y las reservas de productos.
 
 ## Escenarios de usuario y pruebas
@@ -279,26 +279,26 @@ Como comprador, quiero que el inventario se reserve durante el pago y se libere 
 
 ### US-12 - Procesar pagos mediante Wompi Sandbox (Prioridad: P1)
 
-Como comprador, quiero pagar con Wompi mediante el widget oficial para completar la compra de forma segura.
+Como comprador, quiero pagar con tarjeta mediante tokenización y transacciones de Wompi para completar la compra de forma segura sin salir de la plataforma.
 
 **Por qué esta prioridad**: El pago es el evento que confirma la compra y determina la confirmación del inventario.
 
-**Prueba independiente**: Se puede iniciar un checkout, abrir el widget de Wompi Sandbox con los parámetros generados por el backend, simular un pago y verificar que la interfaz no captura datos de tarjetas ni expone secretos.
+**Prueba independiente**: Se puede iniciar un checkout, obtener la configuración pública de tokenización, cifrar una tarjeta Sandbox con JWE y ejecutar `POST /payments/transactions`. Se verifica que el backend tokeniza en `/tokens/cards`, crea el cobro en `/transactions`, no recibe tarjeta en claro y no expone secretos ni el token `tok_*`.
 
 **Reglas de negocio relacionadas**: BR-046, BR-047, BR-048, BR-049, BR-050, BR-051.
 
 **Criterios de aceptación**:
 
-1. **Dado** un checkout válido, **cuando** se inicia el pago, **entonces** el backend genera una referencia única terminada en `-1`, el total en centavos COP y la firma de integridad SHA-256, y entrega al frontend los parámetros necesarios.
+1. **Dado** un checkout válido, **cuando** el comprador pulsa **Pagar**, **entonces** el backend crea el intento local `PENDING` con referencia única terminada en `-1`, tokeniza el JWE en `/tokens/cards` y crea el cobro en `/transactions` con el total en centavos COP y la firma de integridad SHA-256.
 2. **Dado** un pago rechazado con reserva vigente y menos de tres intentos, **cuando** el comprador va a generar el siguiente intento, **entonces** el sistema valida el stock, informa si cada producto está disponible o no y, solo si todos están disponibles, crea una transacción nueva en la misma compra con referencia `-2` o `-3`.
 3. **Dado** un producto no disponible en esa validación, **cuando** se informa al comprador, **entonces** no se genera la transacción siguiente y ese bloqueo no consume un intento.
 4. **Dado** una compra abandonada, **cuando** el comprador quiere pagar de nuevo, **entonces** esa compra no se reabre y debe iniciar un checkout nuevo, que vuelve a validar el stock.
 5. **Dado** tres intentos rechazados, **cuando** se procesa el tercero, **entonces** la compra pasa a cancelada, se libera el inventario y no se genera un cuarto intento.
-6. **Dado** un intento de pago abierto, **cuando** el comprador cierra el widget sin pagar, **entonces** ese intento cuenta como rechazado y, si quedan intentos, la reserva sigue vigente y el stock está disponible, se permite generar el siguiente de inmediato sin esperar 5 minutos.
-7. **Dado** el widget de Wompi, **cuando** el comprador paga, **entonces** el frontend usa el widget oficial y no captura ni almacena datos de tarjetas.
+6. **Dado** el formulario de tarjeta abierto, **cuando** el comprador lo cancela sin pulsar **Pagar**, **entonces** no se crea transacción ni se consume un intento.
+7. **Dado** una tarjeta Sandbox, **cuando** el comprador paga, **entonces** el frontend cifra temporalmente los datos con JWE (`RSA-OAEP-256` + `A256GCM`) y no los persiste ni los transmite en claro al backend.
 8. **Dado** el frontend, **cuando** se cargan los parámetros de pago, **entonces** los secretos de Wompi no se exponen.
 9. **Dado** un pago, **cuando** se consulta su estado, **entonces** el estado puede ser pendiente, aprobado, rechazado o cancelado.
-10. **Dado** una redirección del navegador después del pago o una espera de hasta 5 minutos sin webhook, **cuando** se muestra el resultado, **entonces** la redirección no confirma el pago por sí sola; la confirmación definitiva proviene del webhook validado de Wompi, complementada por el botón "Volver a verificar el pago" que consulta desde el backend el estado real en Wompi por ID de transacción.
+10. **Dado** un pago `PENDING` o una recarga del resultado, **cuando** se muestra el estado, **entonces** la compra no se confirma por la respuesta inicial ni por query params; la confirmación proviene del webhook validado de Wompi, complementada por polling automático durante hasta 5 minutos que consulta desde backend `GET /transactions/{id}`.
 
 ---
 
@@ -318,7 +318,7 @@ Como sistema, quiero recibir y validar las notificaciones de Wompi para actualiz
 2. **Dado** una notificación con firma o autenticidad inválida, **cuando** se procesa, **entonces** se rechaza y no se modifica el estado de la compra.
 3. **Dado** una notificación duplicada, **cuando** se procesa, **entonces** el resultado es idempotente y no se duplican efectos sobre la compra ni el inventario.
 4. **Dado** una notificación de una transacción desconocida, **cuando** se procesa, **entonces** se maneja de forma segura sin modificar compras ajenas.
-5. **Dado** una notificación válida recibida después de la redirección del navegador, **cuando** se procesa, **entonces** el resultado del webhook prevalece como confirmación definitiva.
+5. **Dado** una notificación válida recibida después de una consulta que mostraba el pago pendiente, **cuando** se procesa, **entonces** el resultado del webhook prevalece como confirmación definitiva.
 
 ---
 
@@ -394,7 +394,7 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 - El precio cambió entre el carrito y el checkout: el sistema muestra el total actualizado y bloquea el pago hasta que el comprador confirme; los productos no disponibles se rechazan.
 - Una notificación de pago se recibe dos veces: se procesa de forma idempotente.
 - El pago no se confirma dentro de los 30 minutos configurables: la reserva se libera y la compra pasa a abandonada, sin descontar inventario. Si después llega un webhook válido con el pago aprobado, la compra pasa a aceptada, se revalida la disponibilidad y el inventario solo se descuenta si todos los productos están disponibles.
-- El comprador cierra el widget: ese intento cuenta como rechazado. Si quedan intentos, la reserva sigue vigente y hay stock, el siguiente intento se genera de inmediato.
+- El comprador cancela el formulario antes de pagar: no se crea transacción ni se consume un intento.
 - Un pago es rechazado y quedan intentos: se mantiene la reserva, se valida el stock antes del siguiente intento y la nueva referencia termina en `-2` o `-3`. Si algún producto no está disponible, no se genera ese intento.
 - Los tres intentos de una compra se rechazan: la compra pasa a cancelada, se libera el inventario y no hay un cuarto intento. El comprador no puede reabrir una compra abandonada para otro intento.
 - La sesión de invitado dura 7 días y se renueva con el uso. Al expirar, esa identidad no recupera el carrito y un invitado nuevo empieza con otro.
@@ -403,7 +403,7 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 - Una identidad intenta acceder al carrito o a las compras de otra: se deniega el acceso.
 - Los datos iniciales se ejecutan dos veces: no se duplican SKU ni productos.
 - Un producto tiene varias imágenes: se muestra la principal en el catálogo y la galería completa en el detalle.
-- Wompi redirige al navegador sin enviar el webhook: la compra permanece pendiente y no se confirma por la redirección.
+- Wompi deja una transacción `PENDING` sin enviar el webhook: la compra permanece pendiente y el polling backend consulta el estado real antes de confirmarla.
 - Llega una notificación de Wompi para una transacción desconocida: se maneja de forma segura sin modificar compras ajenas.
 - Un producto del carrito cambia de precio o disponibilidad antes del pago: se muestra el total actualizado, se bloquea el pago hasta la confirmación explícita y se rechazan los productos no disponibles.
 - Una compra conserva sus precios y SKUs aunque el catálogo cambie después: el detalle de la compra muestra los datos históricos.
@@ -489,14 +489,14 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 
 #### Pagos con Wompi
 
-- **BR-046**: Wompi DEBE usarse exclusivamente en modo Sandbox y mediante Wompi Widget Checkout Web.
-- **BR-047**: El backend DEBE generar una referencia única terminada en `-n`, donde `n` es el número de intento del 1 al 3, el total en centavos COP y la firma de integridad SHA-256, y entregar al frontend los parámetros necesarios para abrir el widget. Antes de generar el intento 2 o 3, DEBE validar el stock e informar si cada producto está disponible. Si alguno no lo está, NO DEBE generar esa transacción ni consumir el intento. Cerrar el widget DEBE contar como rechazo de ese intento y DEBE permitir generar el siguiente de inmediato cuando queden intentos, la reserva siga vigente y el stock esté disponible. El comprador NO DEBE reabrir una compra abandonada.
-- **BR-048**: El frontend DEBE usar el widget oficial de Wompi y NO DEBE capturar ni almacenar números completos de tarjetas ni CVV.
+- **BR-046**: Wompi DEBE usarse exclusivamente en modo Sandbox mediante tokenización `/tokens/cards` y transacciones `/transactions`; NO DEBE utilizarse Widget Checkout Web.
+- **BR-047**: Al pulsar **Pagar**, el backend DEBE crear el intento local `PENDING` con referencia única terminada en `-n`, tokenizar el JWE en `/tokens/cards` y crear el cobro en `/transactions` con total en centavos COP y firma SHA-256. Antes de generar el intento 2 o 3, DEBE validar el stock e informar si cada producto está disponible. Si alguno no lo está, NO DEBE generar esa transacción ni consumir el intento. Cancelar el formulario antes de pagar NO DEBE consumir intentos. El comprador NO DEBE reabrir una compra abandonada.
+- **BR-048**: El frontend DEBE cifrar temporalmente los datos de tarjeta con JWE (`RSA-OAEP-256` + `A256GCM`), NO DEBE persistirlos, registrarlos en logs ni transmitirlos en claro al backend. El token `tok_*` NO DEBE exponerse al frontend.
 - **BR-049**: Los secretos de integración de Wompi NO DEBEN exponerse en el frontend.
 - **BR-050**: Los estados de pago DEBEN incluir pendiente, aprobado, rechazado y cancelado.
-- **BR-051**: La redirección del navegador NO DEBE confirmar un pago; la confirmación definitiva DEBE provenir del webhook validado de Wompi, complementada tras espera de hasta 5 minutos con una verificación directa en backend contra Wompi por ID de transacción.
+- **BR-051**: Una respuesta inicial `PENDING`, una recarga o query params NO DEBEN confirmar un pago; la confirmación definitiva DEBE provenir del webhook validado de Wompi, complementada durante hasta 5 minutos con polling automático y verificación directa en backend contra `GET /transactions/{id}`.
 - **BR-052**: Las notificaciones de Wompi DEBEN validarse y procesarse de forma idempotente, sin duplicar efectos.
-- **BR-053**: Se DEBE permitir consultar el estado de la transacción, recuperar el estado de la compra después de recargar o volver de Wompi y reconsultar manualmente el estado en Wompi mediante el botón "Volver a verificar el pago" si el webhook aún no responde.
+- **BR-053**: Se DEBE permitir consultar el estado de la transacción, recuperar el estado de la compra después de recargar y sincronizar automáticamente el estado real en Wompi si el webhook aún no responde.
 
 #### Inventario
 
@@ -575,14 +575,14 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 
 #### Pagos
 
-- **FR-042**: El sistema DEBE usar Wompi en modo Sandbox y Wompi Widget Checkout Web.
-- **FR-043**: El backend DEBE generar la referencia única terminada en el número de intento, el total en centavos COP y la firma de integridad SHA-256, y entregar los parámetros al frontend. Antes del intento 2 o 3 DEBE validar el stock, informar la disponibilidad de cada producto y no generar la transacción si alguno no está disponible. Cerrar el widget sin pagar DEBE contar como rechazo de ese intento y permitir generar el siguiente de inmediato sin esperar 5 minutos.
-- **FR-044**: El frontend DEBE usar el widget oficial de Wompi y NO DEBE capturar ni almacenar datos de tarjetas.
+- **FR-042**: El sistema DEBE usar Wompi Sandbox mediante JWE, tokenización `/tokens/cards` y transacciones `/transactions`, sin Widget Checkout Web.
+- **FR-043**: Al pulsar **Pagar**, el backend DEBE crear el intento local, tokenizar el JWE y crear la transacción con referencia única, total en centavos COP y firma de integridad SHA-256. Antes del intento 2 o 3 DEBE validar el stock, informar la disponibilidad de cada producto y no generar la transacción si alguno no está disponible. Cancelar el formulario antes de pagar NO DEBE consumir intentos.
+- **FR-044**: El frontend DEBE cifrar temporalmente los datos de tarjeta con JWE y NO DEBE persistirlos, registrarlos ni transmitirlos en claro al backend.
 - **FR-045**: Los secretos de Wompi NO DEBEN exponerse en el frontend.
 - **FR-046**: El sistema DEBE gestionar los estados de pago pendiente, aprobado, rechazado y cancelado.
-- **FR-047**: La redirección del navegador NO DEBE confirmar el pago; la confirmación definitiva DEBE provenir del webhook validado de Wompi, complementada tras espera de hasta 5 minutos con una verificación directa en backend contra Wompi por ID de transacción.
+- **FR-047**: Una respuesta `PENDING`, una recarga o query params NO DEBEN confirmar el pago; la confirmación definitiva DEBE provenir del webhook validado de Wompi, complementada durante hasta 5 minutos con polling automático y verificación backend por ID de transacción.
 - **FR-048**: El sistema DEBE validar y procesar las notificaciones de Wompi de forma idempotente.
-- **FR-049**: El sistema DEBE permitir consultar el estado de la transacción, recuperar el estado de la compra y ejecutar el botón "Volver a verificar el pago" para consultar el estado real en Wompi si el webhook no responde.
+- **FR-049**: El sistema DEBE permitir consultar el estado de la transacción, recuperar el estado de la compra y sincronizar automáticamente el estado real en Wompi si el webhook no responde.
 
 #### Inventario
 
@@ -616,7 +616,7 @@ Como invitado, quiero consultar el estado de mis compras realizadas durante mi s
 - **NFR-009**: La API DEBE documentarse con Swagger/OpenAPI, incluyendo autenticación Bearer JWT y esquemas de seguridad.
 - **NFR-010**: La documentación funcional y técnica DEBE estar en español; los nombres técnicos, comandos y librerías pueden conservarse en inglés.
 - **NFR-011**: Los importes DEBEN gestionarse en pesos colombianos (COP) y en unidades menores para evitar errores de redondeo.
-- **NFR-012**: La aplicación DEBE evitar el almacenamiento de datos sensibles de tarjetas y delegar la captura segura al widget de Wompi.
+- **NFR-012**: La aplicación DEBE evitar el almacenamiento y registro de datos sensibles de tarjetas. La captura temporal en frontend DEBE cifrarse con JWE antes de salir del navegador; el backend NO DEBE recibir PAN ni CVV en claro.
 
 ### Requisitos de seguridad
 
@@ -671,7 +671,7 @@ Los requisitos SEC son obligatorios y complementan los NFR. Se validan en el bac
 - El backend DEBE construirse con NestJS, TypeScript, Clean Architecture, Arquitectura Hexagonal, ROP, TypeORM, PostgreSQL, Swagger/OpenAPI y Jest.
 - La autenticación DEBE usar JWT de invitado y de usuario con el claim `tokenType`.
 - El carrito DEBE persistir en PostgreSQL y Vuex DEBE gestionar solo el estado visual del frontend.
-- Los pagos DEBEN usar Wompi Sandbox y Wompi Widget Checkout Web.
+- Los pagos DEBEN usar Wompi Sandbox mediante JWE, tokenización `/tokens/cards` y transacciones `/transactions`, sin Widget Checkout Web.
 - La cobertura de pruebas DEBE ser superior al 80 % en frontend y backend.
 - La documentación DEBE estar en español y la API DEBE documentarse con Swagger/OpenAPI.
 - El despliegue DEBE realizarse en AWS con una infraestructura sencilla y de bajo costo.
@@ -685,7 +685,7 @@ Los requisitos SEC son obligatorios y complementan los NFR. Se validan en el bac
 - **SC-003**: El 100 % de los productos sin SKU o con SKU duplicado se rechaza al cargar o persistir el catálogo.
 - **SC-004**: Un invitado puede completar una compra sin registrarse en menos de 5 minutos.
 - **SC-005**: Un usuario registrado puede completar un checkout con varios productos en menos de 5 minutos.
-- **SC-006**: El 100 % de los pagos confirmados se confirma únicamente mediante la notificación validada de Wompi o su verificación directa en backend contra la API de Wompi; ningún pago se confirma solo por la redirección del navegador.
+- **SC-006**: El 100 % de los pagos confirmados se confirma únicamente mediante la notificación validada de Wompi o su verificación directa en backend contra la API de Wompi; ningún pago se confirma solo por una respuesta `PENDING`, una recarga o query params del navegador.
 - **SC-007**: No se producen casos de sobreventa en las pruebas de compras concurrentes.
 - **SC-008**: El 100 % de las notificaciones duplicadas se procesa de forma idempotente, sin descuentos duplicados de inventario.
 - **SC-009**: El 100 % de las transferencias con un carrito de invitado que tiene productos reemplaza el carrito previo del usuario y no combina carritos distintos. Un carrito de invitado vacío conserva el carrito del usuario.

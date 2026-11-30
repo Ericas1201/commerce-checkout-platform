@@ -25,9 +25,10 @@ La promoción a RDS queda como paso posterior si se necesitan copias de segurida
 
 ## 3. Firma e integración de Wompi
 
-- **Decisión**: El backend genera `reference`, `amountInCents`, `currency = COP` y la firma de integridad SHA-256. El frontend solo recibe la llave pública y esos parámetros para abrir el Widget Checkout Web. El secreto de integridad y el secreto de eventos permanecen en el backend. La confirmación de negocio ocurre en el webhook `transaction.updated` después de validar el checksum; como respaldo si el webhook demora hasta 5 minutos, el comprador dispone del botón "Volver a verificar el pago" para que el backend consulte la transacción directamente en Wompi Sandbox y aplique el resultado de forma idempotente. La redirección del navegador por sí sola nunca confirma el pago.
-- **Rationale**: Es el flujo de la documentación oficial del widget y de la Constitución. La firma recomendada, sin tiempo de expiración propio del widget, es SHA-256 de `reference + amountInCents + currency + integritySecret`. El checksum del webhook es SHA-256 de los valores de `signature.properties`, en ese orden, más `timestamp` y el secreto de eventos.
-- **Alternativas consideradas**: Calcular la firma en el frontend, rechazada porque expone el secreto. Confirmar el pago en la URL de retorno, rechazada por la especificación.
+- **Decisión**: La integración usa Wompi API sin Widget. `GET /payments/client-config` entrega al frontend la llave pública del comercio, la llave pública de tokenización y los tokens de aceptación. El formulario cifra temporalmente los datos con JWE (`RSA-OAEP-256` + `A256GCM`) y los envía únicamente cifrados a `POST /payments/transactions`. El backend crea el intento local `PENDING`, tokeniza mediante `POST /tokens/cards` y crea el cobro mediante `POST /transactions`. Genera `reference`, `amountInCents`, `currency = COP` y la firma de integridad SHA-256 como string. El token `tok_*`, la llave privada, el secreto de integridad y el secreto de eventos permanecen en backend.
+- **Confirmación**: El webhook `transaction.updated` valida el checksum y aplica el resultado. Como respaldo, `/checkout/result` ejecuta polling automático hasta 5 minutos e invoca el endpoint `/verify`, que consulta `GET /transactions/{id}` y aplica la misma transición idempotente. Una respuesta inicial `PENDING` no confirma la compra.
+- **Rationale**: La tokenización evita que el backend reciba PAN/CVV en claro y elimina la dependencia de un script externo o de redirecciones. La firma recomendada es SHA-256 de `reference + amountInCents + currency + integritySecret`; el checksum del webhook es SHA-256 de los valores de `signature.properties`, en ese orden, más `timestamp` y el secreto de eventos.
+- **Alternativas consideradas**: Widget Checkout Web, descartado para mantener toda la experiencia dentro de la plataforma. Calcular la firma o tokenizar con la llave privada en frontend, rechazado porque expone secretos. Enviar tarjeta en claro al backend, rechazado por seguridad y alcance PCI.
 
 No se integra una API de reembolso. La especificación no la exige y Wompi Sandbox no garantiza una reversión automática para todos los métodos.
 
@@ -37,11 +38,11 @@ No se integra una API de reembolso. La especificación no la exige y Wompi Sandb
 - **Rationale**: Sigue la aclaración aprobada. El comprador no puede reabrir la compra; solo el webhook válido cambia `ABANDONED` a `ACCEPTED`.
 - **Alternativas consideradas**: Dejar la compra abandonada y conciliar a mano, rechazada por la aclaración. Reabrir un intento de pago para el comprador, rechazada. Llamar a un reembolso automático, rechazada.
 
-## 5. Cierre del widget y reintentos
+## 5. Cancelación y reintentos
 
-- **Decisión**: Cerrar el widget llama a un endpoint que, si la transacción sigue `PENDING`, la marca `REJECTED` y cuenta como intento. El siguiente intento se crea de inmediato sin esperar 5 minutos si el número es menor a 3, la reserva sigue activa y el stock alcanza. La referencia es `{orderCode}-{n}` con `n` en 1, 2 o 3. Mientras una transacción enviada siga `PENDING` (en espera hasta 5 minutos antes de reconsultar a Wompi o recibir webhook), no se crea otra en paralelo.
-- **Rationale**: La especificación trata el cierre como rechazo inmediato. Bloquear un segundo intento mientras el anterior sigue pendiente evita dos cobros aprobados a la vez. No es una regla nueva: es la forma de cumplir el máximo de tres intentos y el descuento único.
-- **Alternativas consideradas**: Crear el siguiente intento sin cerrar el anterior, rechazada por el riesgo de doble aprobación. Tratar el cierre como pago cancelado de Wompi, rechazada porque el estado `VOIDED` de Wompi sí cancela la compra y libera la reserva, y el cierre del widget no es ese estado.
+- **Decisión**: Cada llamada a `POST /payments/transactions` crea un nuevo intento local `PENDING` antes de tokenizar. Si la tokenización o creación del cobro falla, el intento pasa a `REJECTED`. El siguiente intento puede generarse si el número es menor a 3, la reserva sigue activa y el stock alcanza. La referencia es `{orderCode}-{n}` con `n` en 1, 2 o 3. Mientras una transacción siga `PENDING`, no se crea otra en paralelo. El endpoint `/close` permite cancelar un intento local pendiente, pero no participa en el cierre normal del formulario de tarjeta.
+- **Rationale**: Crear el intento al pulsar **Pagar** evita consumir intentos al cancelar el formulario antes de cobrar. Bloquear un segundo intento mientras el anterior sigue pendiente evita dos cobros aprobados a la vez y mantiene el máximo de tres intentos y el descuento único.
+- **Alternativas consideradas**: Crear el intento al abrir el formulario, descartada porque consume intentos sin una operación de cobro. Crear el siguiente intento sin cerrar el anterior, rechazada por el riesgo de doble aprobación. Tratar una cancelación local como `VOIDED` de Wompi, rechazada porque son operaciones distintas.
 
 Mapeo de estados de Wompi:
 

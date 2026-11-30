@@ -1,6 +1,6 @@
 <!--
 Informe de Impacto de Sincronización
-Cambio de versión: 2.3.0 → 2.4.0
+Cambio de versión: 2.4.0 → 3.0.0
 
 Secciones añadidas:
 - 8.1 Contraseñas y autenticación
@@ -16,7 +16,7 @@ Secciones modificadas:
 - 9. Calidad y pruebas
 - 11. Reglas de trabajo de los agentes de IA
 - Estrategia de autenticación (Argon2id, política de contraseñas y recuperación)
-- Integración con Wompi Widget Checkout Web (validación de monto, moneda y referencia)
+- Integración con Wompi API: JWE, tokenización `/tokens/cards`, transacciones `/transactions` y webhooks
 
 Principios modificados:
 - 8. Seguridad
@@ -118,15 +118,15 @@ Los dominios funcionales del backend DEBEN incluir inventario, transacciones, cl
 
 ### 6. Integración de pagos
 
-Wompi DEBE integrarse exclusivamente mediante Sandbox y Wompi Widget Checkout Web.
+Wompi DEBE integrarse exclusivamente en Sandbox/UAT Sandbox mediante JWE, tokenización `POST /tokens/cards` y creación/consulta de cobros en `/transactions`. NO DEBE utilizarse Widget Checkout Web.
 
 Se DEBE definir un puerto PaymentGateway y un adaptador WompiSandboxAdapter.
 
-NO SE DEBEN almacenar números completos de tarjetas ni CVV. Se DEBEN utilizar los mecanismos de tokenización y seguridad establecidos por Wompi.
+NO SE DEBEN almacenar números completos de tarjetas ni CVV. El frontend DEBE cifrarlos temporalmente con JWE (`RSA-OAEP-256` + `A256GCM`) antes de enviarlos al backend. El backend DEBE tokenizarlos en Wompi y NO DEBE recibirlos en claro, registrarlos ni exponer el token `tok_*` al frontend.
 
 Se DEBEN controlar solicitudes duplicadas, reintentos y consistencia de transacciones e inventario.
 
-La generación de la referencia única, el monto total en centavos COP, la firma de integridad SHA-256 y la confirmación mediante webhook DEBEN cumplir la sección Integración con Wompi Widget Checkout Web.
+La generación de la referencia única, el monto total en centavos COP, la firma de integridad SHA-256, la tokenización, la creación de transacciones y la confirmación mediante webhook DEBEN cumplir la sección Integración con Wompi API.
 
 ### 7. Persistencia
 
@@ -177,11 +177,13 @@ La aplicación DEBE aplicar buenas prácticas OWASP y un enfoque de defensa en p
 
 #### 8.4 Seguridad de pagos Wompi
 
-- Wompi DEBE usarse exclusivamente en Sandbox/UAT Sandbox y mediante el Widget Checkout Web.
+- Wompi DEBE usarse exclusivamente en Sandbox/UAT Sandbox mediante JWE, tokenización `/tokens/cards` y transacciones `/transactions`, sin Widget Checkout Web.
+- El backend DEBE crear el intento local `PENDING` al confirmar el pago, tokenizar el JWE con la llave pública del comercio y crear/consultar transacciones con la llave privada en backend.
+- El frontend NO DEBE persistir ni registrar PAN/CVV; DEBE cifrarlos con JWE antes de enviarlos al backend. El token `tok_*` NUNCA DEBE devolverse al frontend.
 - El backend DEBE validar el checksum del webhook en tiempo constante antes de procesar el evento.
 - El webhook DEBE validar que `reference`, `amount_in_cents` y `currency` coincidan exactamente con la transacción y la orden almacenadas. Una discrepancia DEBE rechazarse y auditarse.
 - El webhook DEBE ser idempotente y resistente a replay; los eventos duplicados NO DEBEN duplicar efectos.
-- La redirección del navegador NUNCA DEBE confirmar un pago. La confirmación DEBE provenir del webhook validado o de una verificación directa del backend contra Wompi.
+- Una respuesta `PENDING`, recarga o query param NUNCA DEBE confirmar un pago. La confirmación DEBE provenir del webhook validado o de una verificación directa del backend contra Wompi, incluida la sincronización automática de la página de resultado.
 - Los secretos de integridad y eventos NUNCA DEBEN exponerse en el frontend, en logs ni en el repositorio.
 - El endpoint del webhook DEBE aceptar el cuerpo crudo necesario para verificar la firma, limitar su tamaño y estar excluido de la autenticación JWT.
 
@@ -262,7 +264,7 @@ La especificación futura DEBE incluir historias de usuario y criterios de acept
 - Transferencia de carrito de invitado a usuario.
 - Historial de compras.
 - Checkout multi-producto.
-- Pago mediante Wompi Widget Checkout.
+- Pago con tarjeta mediante JWE, tokenización `/tokens/cards` y transacciones `/transactions` de Wompi.
 - Confirmación mediante webhook.
 
 Se DEBE preparar un README con arquitectura, instalación, configuración, variables de entorno, ejecución, pruebas y despliegue.
@@ -434,7 +436,7 @@ El checkout DEBE procesar el carrito completo como una única compra y DEBE cont
 7. Crear una compra con múltiples líneas de detalle.
 8. Crear una transacción de pago asociada a esa compra.
 9. Gestionar la reserva de inventario.
-10. Procesar el pago mediante Wompi Widget Checkout.
+10. Procesar el pago mediante tokenización `/tokens/cards` y transacciones `/transactions` de Wompi.
 11. Confirmar o liberar inventario según el resultado.
 12. Actualizar el estado de la compra y sus detalles.
 13. Limpiar el carrito cuando corresponda según el resultado del proceso.
@@ -443,23 +445,19 @@ Una compra DEBE poder incluir varios productos y una transacción de pago DEBE r
 
 Se DEBEN diferenciar las entidades Purchase/Order, OrderItem, Transaction, Cart y CartItem.
 
-### Integración con Wompi Widget Checkout Web
+### Integración con Wompi API
 
-Se DEBE mantener obligatoriamente la integración oficial documentada en https://docs.wompi.co/docs/colombia/widget-checkout-web/.
+Se DEBE mantener la integración documentada en https://docs.wompi.co/en/docs/colombia/metodos-de-pago/ y https://docs.wompi.co/en/docs/colombia/transacciones/. NO DEBE utilizarse Widget Checkout Web.
 
-El backend DEBE generar la referencia única de la compra, calcular el monto total en centavos COP y generar la firma de integridad SHA-256 con el secreto de Wompi.
+El backend DEBE generar la referencia única de la compra, calcular el monto total en centavos COP y generar la firma de integridad SHA-256 como string con el secreto de Wompi.
 
-El backend DEBE entregar al frontend los parámetros necesarios para abrir el widget.
+El backend DEBE entregar al frontend únicamente la llave pública del comercio, la llave pública de tokenización y los tokens de aceptación mediante `GET /payments/client-config`.
 
-El widget DEBE procesar el pago del valor total de la compra, incluyendo los conceptos de envío y cargos que correspondan.
+El frontend DEBE capturar temporalmente la tarjeta en su formulario, cifrarla con JWE (`RSA-OAEP-256` + `A256GCM`) y enviarla a `POST /payments/transactions`. NO DEBE persistir PAN/CVV, incluirlos en logs ni enviarlos en claro.
 
-El frontend DEBE utilizar el widget oficial de Wompi y NO DEBE capturar directamente datos de tarjetas.
+Al pulsar **Pagar**, el backend DEBE crear el intento local `PENDING`, enviar el JWE a `POST /tokens/cards` y usar el token `tok_*` resultante para crear el cobro mediante `POST /transactions`. El token de tarjeta, la llave privada y los secretos de integridad/eventos NUNCA DEBEN exponerse en el frontend.
 
-Los secretos de integridad NUNCA DEBEN exponerse en el frontend.
-
-La redirección del navegador NO confirma un pago.
-
-El resultado definitivo DEBE establecerse mediante el webhook validado de Wompi.
+La respuesta inicial `PENDING` NO confirma un pago. El resultado definitivo DEBE establecerse mediante el webhook validado de Wompi o una consulta directa del backend a `GET /transactions/{id}`; la página de resultado DEBE sincronizarlo automáticamente cuando el webhook no esté disponible.
 
 ### Inventario y consistencia
 
@@ -551,4 +549,4 @@ Los seeders DEBEN respetar la unicidad de SKU y NO DEBEN duplicar productos al e
 - Las tecnologías y los principios definidos en esta Constitución NO DEBEN reemplazarse sin una enmienda aprobada conforme al procedimiento de versionado.
 - El Informe de Impacto de Sincronización al inicio de este archivo es material temporal de revisión y DEBE eliminarse antes de confirmar la Constitución enmendada.
 
-**Versión**: 2.4.0 | **Ratificada**: 2026-11-29 | **Última modificación**: 2026-11-29
+**Versión**: 3.0.0 | **Ratificada**: 2026-11-29 | **Última modificación**: 2026-11-30

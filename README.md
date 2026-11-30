@@ -13,7 +13,7 @@ Permitir a un visitante o usuario registrado:
 - consultar un catálogo de productos con disponibilidad real;
 - administrar un carrito persistido;
 - cotizar y crear una compra;
-- pagar mediante el widget oficial del proveedor de pagos;
+- pagar con tarjeta mediante tokenización y transacciones del proveedor de pagos;
 - consultar el estado de la compra;
 - consultar historial (usuarios registrados) o una compra de invitado mediante enlace firmado.
 
@@ -25,8 +25,9 @@ Permitir a un visitante o usuario registrado:
 - Reserva atómica de inventario con bloqueo pesimista.
 - Expiración de reservas y marcado de compras abandonadas.
 - Hasta 3 intentos de pago.
-- Cierre del widget sin espera de 5 minutos.
-- Verificación manual contra el proveedor de pagos.
+- Captura temporal de tarjeta con máscara, validación de marca y cifrado JWE en frontend.
+- Tokenización en `/tokens/cards` y creación de transacciones en `/transactions`.
+- Verificación automática del estado contra el proveedor de pagos.
 - Webhook idempotente con validación de firma.
 - Pago tardío sobre compra abandonada, con o sin stock.
 - Entrega automática en `PREPARING`, `SHIPPED` y `DELIVERED`.
@@ -35,12 +36,12 @@ Permitir a un visitante o usuario registrado:
 
 ### Tecnologías
 
-| Capa | Tecnologías |
-|---|---|
-| Frontend | Vue 3, TypeScript, Vite, Vue Router, Vuex 4, PrimeVue 4, Tailwind CSS, SCSS SMACSS, Axios, Jest |
-| Backend | NestJS, TypeScript, TypeORM, PostgreSQL, Swagger/OpenAPI, Argon2, JWT, Jest |
-| Infraestructura local | Docker, Docker Compose, PostgreSQL 16 |
-| Pagos | Proveedor de pagos Sandbox mediante widget oficial y webhooks |
+| Capa                  | Tecnologías                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| Frontend              | Vue 3, TypeScript, Vite, Vue Router, Vuex 4, PrimeVue 4, Tailwind CSS, SCSS SMACSS, Axios, Jest |
+| Backend               | NestJS, TypeScript, TypeORM, PostgreSQL, Swagger/OpenAPI, Argon2, JWT, Jest                     |
+| Infraestructura local | Docker, Docker Compose, PostgreSQL 16                                                           |
+| Pagos                 | Wompi Sandbox, JWE, tokenización `/tokens/cards`, `/transactions` y webhooks                    |
 
 ### Arquitectura general
 
@@ -48,7 +49,8 @@ Permitir a un visitante o usuario registrado:
 flowchart LR
     Browser[SPA Vue 3] -->|HTTP /api| Backend[NestJS API]
     Backend -->|TypeORM| PostgreSQL[(PostgreSQL)]
-    Browser -->|Widget oficial| PaymentProvider[Proveedor de pagos Sandbox]
+    Browser -->|JWE cifrado| Backend
+    Backend -->|Tokenización + transacciones| PaymentProvider[Proveedor de pagos Sandbox]
     PaymentProvider -->|Webhook firmado| Backend
 ```
 
@@ -136,38 +138,36 @@ URLs:
 
 ### Backend (`backend/.env`)
 
-| Variable | Descripción |
-|---|---|
-| `NODE_ENV` | Entorno de ejecución |
-| `PORT` | Puerto del backend |
-| `DATABASE_URL` | URL de PostgreSQL |
-| `JWT_SECRET` | Secreto de firma JWT, mínimo 32 caracteres |
-| `JWT_ISSUER` | Issuer del JWT |
-| `JWT_AUDIENCE` | Audience del JWT |
-| `JWT_ALGORITHM` | Algoritmo permitido, por defecto `HS256` |
-| `JWT_USER_TTL` | TTL del token de usuario |
-| `JWT_GUEST_TTL` | TTL del token de invitado |
-| `GUEST_SESSION_DAYS` | Vigencia de sesión de invitado |
-| `GUEST_ORDER_LINK_DAYS` | Vigencia del enlace de compra de invitado |
-| `RESERVATION_MINUTES` | Minutos de reserva de inventario |
-| `PAYMENT_WAIT_MINUTES` | Ventana de espera para verificación manual |
-| `SEED_PRODUCTS_URL` | URL de DummyJSON para el seed |
-| `SEED_PRICE_MULTIPLIER_COP` | Multiplicador de precio COP |
-| `PAYMENT_PROVIDER_API_BASE_URL` | URL base del proveedor Sandbox |
-| `PAYMENT_PROVIDER_PUBLIC_KEY` | Llave pública Sandbox |
-| `PAYMENT_PROVIDER_PRIVATE_KEY` | Llave privada Sandbox |
-| `PAYMENT_PROVIDER_INTEGRITY_SECRET` | Secreto de integridad |
-| `PAYMENT_PROVIDER_EVENTS_SECRET` | Secreto de eventos del webhook |
-| `PAYMENT_PROVIDER_REDIRECT_URL` | URL de retorno del widget, debe apuntar a `/checkout/result` del frontend |
-| `CORS_ORIGINS` | Orígenes permitidos |
-| `ARGON2_*` | Parámetros de Argon2id |
-| `THROTTLE_*`, `BODY_LIMIT`, `TRUST_PROXY` | Límites y proxy |
+| Variable                                  | Descripción                                     |
+| ----------------------------------------- | ----------------------------------------------- |
+| `NODE_ENV`                                | Entorno de ejecución                            |
+| `PORT`                                    | Puerto del backend                              |
+| `DATABASE_URL`                            | URL de PostgreSQL                               |
+| `JWT_SECRET`                              | Secreto de firma JWT, mínimo 32 caracteres      |
+| `JWT_ISSUER`                              | Issuer del JWT                                  |
+| `JWT_AUDIENCE`                            | Audience del JWT                                |
+| `JWT_ALGORITHM`                           | Algoritmo permitido, por defecto `HS256`        |
+| `JWT_USER_TTL`                            | TTL del token de usuario                        |
+| `JWT_GUEST_TTL`                           | TTL del token de invitado                       |
+| `GUEST_SESSION_DAYS`                      | Vigencia de sesión de invitado                  |
+| `GUEST_ORDER_LINK_DAYS`                   | Vigencia del enlace de compra de invitado       |
+| `RESERVATION_MINUTES`                     | Minutos de reserva de inventario                |
+| `PAYMENT_WAIT_MINUTES`                    | Ventana máxima de polling del resultado de pago |
+| `SEED_PRODUCTS_URL`                       | URL de DummyJSON para el seed                   |
+| `SEED_PRICE_MULTIPLIER_COP`               | Multiplicador de precio COP                     |
+| `PAYMENT_PROVIDER_API_BASE_URL`           | URL base del proveedor Sandbox                  |
+| `PAYMENT_PROVIDER_PUBLIC_KEY`             | Llave pública Sandbox                           |
+| `PAYMENT_PROVIDER_PRIVATE_KEY`            | Llave privada Sandbox                           |
+| `PAYMENT_PROVIDER_INTEGRITY_SECRET`       | Secreto de integridad                           |
+| `PAYMENT_PROVIDER_EVENTS_SECRET`          | Secreto de eventos del webhook                  |
+| `CORS_ORIGINS`                            | Orígenes permitidos                             |
+| `ARGON2_*`                                | Parámetros de Argon2id                          |
+| `THROTTLE_*`, `BODY_LIMIT`, `TRUST_PROXY` | Límites y proxy                                 |
 
 ### Frontend (`frontend/.env`)
 
 ```env
 VITE_API_BASE_URL=http://localhost:3000/api
-VITE_PAYMENT_PROVIDER_WIDGET_SCRIPT_URL=https://checkout.co.uat.wompi.dev/widget.js
 ```
 
 No se almacenan `JWT_SECRET` ni secretos de pago en el frontend. Los tokens de acceso se gestionan según su tipo: `USER` en memoria/`sessionStorage` y `GUEST` en `localStorage` con expiración.
@@ -222,35 +222,37 @@ No hay URL pública de Swagger configurada en este repositorio.
 
 ### Endpoints públicos
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/api/health` | Estado de la API y la base |
-| `GET` | `/api/catalog/products` | Listado de productos |
-| `GET` | `/api/catalog/products/{sku}` | Detalle por SKU |
-| `POST` | `/api/auth/guest` | Crear o recuperar sesión de invitado |
-| `POST` | `/api/auth/register` | Registrar usuario |
-| `POST` | `/api/auth/login` | Iniciar sesión |
-| `GET` | `/api/guest-orders/{token}` | Consultar compra de invitado por token firmado |
+| Método | Ruta                          | Descripción                                    |
+| ------ | ----------------------------- | ---------------------------------------------- |
+| `GET`  | `/api/health`                 | Estado de la API y la base                     |
+| `GET`  | `/api/catalog/products`       | Listado de productos                           |
+| `GET`  | `/api/catalog/products/{sku}` | Detalle por SKU                                |
+| `POST` | `/api/auth/guest`             | Crear o recuperar sesión de invitado           |
+| `POST` | `/api/auth/register`          | Registrar usuario                              |
+| `POST` | `/api/auth/login`             | Iniciar sesión                                 |
+| `GET`  | `/api/guest-orders/{token}`   | Consultar compra de invitado por token firmado |
 
 ### Endpoints protegidos
 
-| Método | Ruta | Permiso | Descripción |
-|---|---|---|---|
-| `GET` | `/api/cart` | `CART_READ` | Carrito activo |
-| `POST` | `/api/cart/items` | `CART_WRITE` | Agregar ítem |
-| `PATCH` | `/api/cart/items/{productId}` | `CART_WRITE` | Cambiar cantidad |
-| `DELETE` | `/api/cart/items/{productId}` | `CART_WRITE` | Quitar ítem |
-| `POST` | `/api/checkout/quotes` | `CHECKOUT_CREATE` | Cotizar carrito |
-| `POST` | `/api/checkout/orders` | `CHECKOUT_CREATE` | Crear compra |
-| `GET` | `/api/orders/{orderId}` | `ORDER_READ_OWN` | Estado de compra |
-| `POST` | `/api/orders/{orderId}/attempts` | `PAYMENT_RETRY` | Crear intento 2 o 3 |
-| `POST` | `/api/orders/{orderId}/attempts/{attemptNumber}/close` | `PAYMENT_CLOSE` | Cerrar widget |
-| `POST` | `/api/orders/{orderId}/attempts/{attemptNumber}/verify` | `ORDER_VERIFY_PAYMENT` | Verificar pago |
-| `GET` | `/api/me` | `PROFILE_READ` | Perfil propio |
-| `PATCH` | `/api/me` | `PROFILE_WRITE` | Actualizar perfil |
-| `POST` | `/api/auth/logout` | `SESSION_LOGOUT` | Cerrar sesión |
-| `GET` | `/api/orders` | `ORDER_LIST_OWN` | Historial del usuario |
-| `POST` | `/api/payments/payment_provider/webhook` | Firma PaymentProvider | Webhook de pago |
+| Método   | Ruta                                                    | Permiso                | Descripción            |
+| -------- | ------------------------------------------------------- | ---------------------- | ---------------------- |
+| `GET`    | `/api/cart`                                             | `CART_READ`            | Carrito activo         |
+| `POST`   | `/api/cart/items`                                       | `CART_WRITE`           | Agregar ítem           |
+| `PATCH`  | `/api/cart/items/{productId}`                           | `CART_WRITE`           | Cambiar cantidad       |
+| `DELETE` | `/api/cart/items/{productId}`                           | `CART_WRITE`           | Quitar ítem            |
+| `POST`   | `/api/checkout/quotes`                                  | `CHECKOUT_CREATE`      | Cotizar carrito        |
+| `POST`   | `/api/checkout/orders`                                  | `CHECKOUT_CREATE`      | Crear compra           |
+| `GET`    | `/api/orders/{orderId}`                                 | `ORDER_READ_OWN`       | Estado de compra       |
+| `GET`    | `/api/payments/client-config`                           | `CHECKOUT_CREATE`      | Configuración JWE      |
+| `POST`   | `/api/payments/transactions`                            | `CHECKOUT_CREATE`      | Tokenizar y crear pago |
+| `POST`   | `/api/orders/{orderId}/attempts`                        | `PAYMENT_RETRY`        | Preparar intento 2 o 3 |
+| `POST`   | `/api/orders/{orderId}/attempts/{attemptNumber}/close`  | `PAYMENT_CLOSE`        | Cancelar intento       |
+| `POST`   | `/api/orders/{orderId}/attempts/{attemptNumber}/verify` | `ORDER_VERIFY_PAYMENT` | Verificar pago         |
+| `GET`    | `/api/me`                                               | `PROFILE_READ`         | Perfil propio          |
+| `PATCH`  | `/api/me`                                               | `PROFILE_WRITE`        | Actualizar perfil      |
+| `POST`   | `/api/auth/logout`                                      | `SESSION_LOGOUT`       | Cerrar sesión          |
+| `GET`    | `/api/orders`                                           | `ORDER_LIST_OWN`       | Historial del usuario  |
+| `POST`   | `/api/payments/payment_provider/webhook`                | Firma PaymentProvider  | Webhook de pago        |
 
 Los permisos se validan contra la tabla `identity_permissions`. El JWT no contiene permisos.
 
@@ -258,15 +260,17 @@ Los permisos se validan contra la tabla `identity_permissions`. El JWT no contie
 
 El flujo de pagos usa Sandbox:
 
-1. `POST /api/checkout/orders` crea la compra, reserva inventario y genera el intento `-1`.
-2. El backend entrega parámetros al widget: `publicKey`, `currency`, `amountInCents`, `reference`, `signature.integrity` y `redirectUrl`.
-3. La firma de integridad es SHA-256 de `reference + amountInCents + COP + integritySecret`.
-4. El frontend usa el widget oficial; no captura PAN ni CVV.
-5. Si el comprador cierra el widget, se llama a `POST .../close`; el intento cuenta como rechazado y habilita el siguiente de inmediato.
-6. Se permiten hasta 3 intentos (`-1`, `-2`, `-3`).
-7. El webhook valida checksum en tiempo constante.
-8. La idempotencia usa `webhook_receipts.dedup_key`.
+1. `POST /api/checkout/orders` crea la compra y reserva inventario; todavía no genera un cobro.
+2. `GET /api/payments/client-config` entrega la llave pública del comercio, la llave pública de tokenización y los tokens de aceptación. Nunca entrega secretos.
+3. El frontend captura temporalmente la tarjeta, aplica máscara y validaciones, y cifra `{ number, cvc, exp_month, exp_year, card_holder }` con JWE (`RSA-OAEP-256` + `A256GCM`). El año de expiración se envía con dos dígitos.
+4. `POST /api/payments/transactions` recibe el JWE, crea el intento local `PENDING` y lo envía a Wompi en `POST /tokens/cards`. El token `tok_*` queda solo en backend.
+5. El backend crea el cobro en `POST /transactions` con referencia única, monto en centavos, moneda COP, tokens de aceptación, cuotas y firma SHA-256 de `reference + amountInCents + COP + integritySecret`.
+6. Se permiten hasta 3 intentos (`-1`, `-2`, `-3`). Un intento `PENDING` impide iniciar otro en paralelo.
+7. La página de resultado consulta el estado periódicamente; `POST .../verify` sincroniza con Wompi como respaldo del webhook.
+8. El webhook valida checksum en tiempo constante y la idempotencia usa `webhook_receipts.dedup_key`.
 9. Un pago aprobado tardío puede aceptar una compra abandonada y descontar inventario una sola vez.
+
+No se utiliza Widget Checkout Web ni redirección del proveedor. El PAN y el CVV no se persisten ni se transmiten en claro al backend; tampoco se registran en logs.
 
 Estados de pago: `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`. Estados de compra: `PENDING_PAYMENT`, `ACCEPTED`, `ABANDONED`, `CANCELLED`.
 
@@ -304,10 +308,10 @@ cd frontend && npm run test:cov
 
 Resultados reales obtenidos:
 
-| Proyecto | Suites | Tests | Statements | Branches | Functions | Lines |
-|---|---:|---:|---:|---:|---:|---:|
-| Backend | 39 | 173 | 81.56% | 71.28% | 80.04% | 80.80% |
-| Frontend | 7 | 17 | 10.88% | 6.65% | 10.32% | 11.14% |
+| Proyecto | Suites | Tests | Statements | Branches | Functions |  Lines |
+| -------- | -----: | ----: | ---------: | -------: | --------: | -----: |
+| Backend  |     39 |   173 |     81.56% |   71.28% |    80.04% | 80.80% |
+| Frontend |      7 |    17 |     10.88% |    6.65% |    10.32% | 11.14% |
 
 La prueba técnica exige cobertura superior al 80%. El backend supera el umbral en statements, functions y lines, pero no en branches. El frontend está por debajo del umbral.
 
@@ -333,6 +337,12 @@ Docker Compose sobrescribe `DATABASE_URL` en el backend para usar el host `postg
 
 ## 11. AWS
 
+### Ambiente STG
+
+- Frontend: https://d10olafyjgmzjz.cloudfront.net
+- API: https://checkoutini.inkubo.co/api
+- Health: https://checkoutini.inkubo.co/api/health
+
 El repositorio incluye artefactos de despliegue para **frontend en S3 + CloudFront** y **backend + PostgreSQL en EC2 por SSH**:
 
 - `docker-compose.prod.yml`: PostgreSQL sin puerto público, backend, Caddy con HTTPS y herramientas de migración.
@@ -341,7 +351,7 @@ El repositorio incluye artefactos de despliegue para **frontend en S3 + CloudFro
 - `infra/scripts/backup-postgres.sh`: backup remoto mediante `pg_dump`.
 - `docs/deployment-aws.md`: provisionamiento, secretos, despliegue, rollback y validación.
 
-El volumen `commerce_checkout_postgres_data` conserva la base entre despliegues. La ejecución real en AWS sigue requiriendo tu cuenta, dominio, recursos y credenciales; los artefactos no acreditan por sí solos un despliegue completado.
+El volumen `commerce_checkout_postgres_data` conserva la base entre despliegues. Para realizar nuevos despliegues se requieren la cuenta, el dominio, los recursos y las credenciales de AWS correspondientes.
 
 ## 12. Calidad y validación final
 
@@ -358,12 +368,8 @@ npm --prefix frontend run build
 
 Todos los comandos anteriores pasan en el estado actual del repositorio.
 
-Información pendiente:
+## 13. Entrega
 
-- Pruebas de integración contra PostgreSQL real.
-- Pruebas E2E de los 13 escenarios.
-- Cobertura superior al 80% en branches del backend y en el frontend.
-- Auditoría de seguridad OWASP completa.
-- Verificación de accesibilidad y responsive.
-- Ejecución y validación del despliegue en AWS con recursos, dominio y credenciales reales; los artefactos ya están preparados en `infra/` y `docs/deployment-aws.md`.
-- Endurecimiento de seguridad: Helmet/CSP, rate limiting, auditoría persistente y recuperación de contraseña.
+1. **Aplicación frontend y API backend finalizadas**, con catálogo, carrito, checkout, pagos Sandbox y seguimiento de compras.
+2. **Repositorio de GitHub con `README.md` actualizado:** [Ericas1201/commerce-checkout-platform](https://github.com/Ericas1201/commerce-checkout-platform).
+3. **Aplicación en AWS STG:** [https://d10olafyjgmzjz.cloudfront.net/](https://d10olafyjgmzjz.cloudfront.net/). La API backend está desplegada y operativa en [https://checkoutini.inkubo.co/api/health](https://checkoutini.inkubo.co/api/health). La publicación del frontend en la raíz del dominio está pendiente de completarse.
