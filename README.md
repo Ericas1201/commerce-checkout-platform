@@ -372,4 +372,4 @@ Todos los comandos anteriores pasan en el estado actual del repositorio.
 
 1. **Aplicación frontend y API backend finalizadas**, con catálogo, carrito, checkout, pagos Sandbox y seguimiento de compras.
 2. **Repositorio de GitHub con `README.md` actualizado:** [Ericas1201/commerce-checkout-platform](https://github.com/Ericas1201/commerce-checkout-platform).
-3. **Aplicación en AWS STG:** [https://d10olafyjgmzjz.cloudfront.net/](https://d10olafyjgmzjz.cloudfront.net/). La API backend está desplegada y operativa en [https://checkoutini.inkubo.co/api/health](https://checkoutini.inkubo.co/api/health). La publicación del frontend en la raíz del dominio está pendiente de completarse.
+3. **Aplicación en AWS STG:** [https://d10olafyjgmzjz.cloudfront.net/](https://d10olafyjgmzjz.cloudfront.net/). La API backend está desplegada y operativa en [https://checkoutini.inkubo.co/api/health](https://checkoutini.inkubo.co/api/health).
