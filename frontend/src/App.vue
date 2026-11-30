@@ -13,11 +13,10 @@ import { RouterLink, RouterView } from "vue-router";
         </RouterLink>
         <RouterLink
           to="/cart"
-          class="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50"
+          class="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50 ml-auto"
         >
           Carrito
         </RouterLink>
-        <span class="text-sm text-slate-500">Payment Provider UAT Sandbox</span>
       </div>
     </header>
 

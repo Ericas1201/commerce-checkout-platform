@@ -346,29 +346,29 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
 
 **Propósito**: Garantizar que todas las vistas de la aplicación se adapten correctamente a móviles (iPhone SE 2020, viewport 375 × 667 px), tablets y escritorio, sin desbordamiento horizontal y con controles táctiles utilizables.
 
-- [ ] T070 [P] Configurar breakpoints y variables SCSS/Mobile First en `frontend/src/shared/styles/`. Definir `$mobile-first` y `$tablet` y `$desktop` en `tailwind.config.js` y usar `sm`, `md`, `lg`, `xl` utilities en todos los componentes PrimeVue y SCSS.
+- [ ] T098 [P] Configurar breakpoints y variables SCSS/Mobile First en `frontend/src/shared/styles/`. Definir `$mobile-first` y `$tablet` y `$desktop` en `tailwind.config.js` y usar `sm`, `md`, `lg`, `xl` utilities en todos los componentes PrimeVue y SCSS.
   - **Resultado esperado**: Utilidades `sm:`, `md:`, `lg:`, `xl:` aplicables y coherentes; variables SCSS `$mobile-first` usada para mezclar estilos.
   - **Verificación**: Revisar que `npm run lint` no informe sobre variables no definidas y que el archivo `tailwind.config.js` contenga los breakpoints definidos.
 
-- [ ] T071 [P] Adaptar navegación responsive: menú hamburguesa en móvil (`primevue/menu` con `mode="overlay"`), drawer en tablets y barra horizontal en escritorio. Utilizar `v-show`/`v-if` con `useMediaQuery` de Vue 3 o clases `sm:block`/`md:block`.
+- [ ] T099 [P] Adaptar navegación responsive: menú hamburguesa en móvil (`primevue/menu` con `mode="overlay"`), drawer en tablets y barra horizontal en escritorio. Utilizar `v-show`/`v-if` con `useMediaQuery` de Vue 3 o clases `sm:block`/`md:block`.
   - **Resultado esperado**: Al reducir el viewport a 375 px el menú se oculta y muestra ícono de hamburguesa; al ampliar a 1024 px la barra se muestra horizontal.
   - **Verificación**: Reducir el viewport del navegador a 375 × 667 px y 1024 × 768 px y verificar comportamiento visual.
 
-- [ ] T072 [P] Adaptar componentes de catálogo y tarjetas para móvil: `ProductCard` y `CatalogList` deben usar `grid-cols-1` en móvil, `grid-cols-2` en `md`, y `grid-cols-3` en `lg`. Las imágenes deben tener `max-width:100%; height:object-fit:cover`. Los títulos deben truncarse con `line-clamp-2` en móvil.
+- [ ] T100 [P] Adaptar componentes de catálogo y tarjetas para móvil: `ProductCard` y `CatalogList` deben usar `grid-cols-1` en móvil, `grid-cols-2` en `md`, y `grid-cols-3` en `lg`. Las imágenes deben tener `max-width:100%; height:object-fit:cover`. Los títulos deben truncarse con `line-clamp-2` en móvil.
   - **Resultado esperado**: En viewport de iPhone SE se muestra una tarjeta por fila; al ampliar se muestran 2 o 3 tarjetas.
   - **Verificación**: Inspeccionar el renderizado en las tres resoluciones y confirmar distribución.
 
-- [ ] T073 [P] Adaptar vista de detalle de producto y carrito con imágenes reales: `ProductDetailView.vue` y `CartView.vue` deben pasar `mainImageUrl` a `ProductImageFallback` y asegurar `object-fit:cover` y `background-size:cover`. Los botones de “Añadir al carrito” deben mantener `cursor-pointer` y `min-height:44px`.
+- [ ] T101 [P] Adaptar vista de detalle de producto y carrito con imágenes reales: `ProductDetailView.vue` y `CartView.vue` deben pasar `mainImageUrl` a `ProductImageFallback` y asegurar `object-fit:cover` y `background-size:cover`. Los botones de “Añadir al carrito” deben mantener `cursor-pointer` y `min-height:44px`.
   - **Resultado esperado**: En móvil la imagen cubre la tarjeta sin desbordes; el botón es táctil.
-  - **Verificación**: Capturas de pantalla en iPhone SE y comprobación de que la imagen no se corta.
+  - **Verificación**: Inspeccionar en el navegador el viewport de iPhone SE y comprobar que la imagen no se corta.
 
-- [ ] T074 [P] Adaptar formularios de cliente y entrega para móvil: etiquetas bloque (`label` como `block`), inputs con `min-width:0`, grupos con `space-y-2`, botones con `min-height:44px` y `min-width:44px`. Añadir `autocomplete` y `spellcheck="false"` donde proceda. Usar `meta viewport` ya incluido en `index.html`.
+- [ ] T102 [P] Adaptar formularios de cliente y entrega para móvil: etiquetas bloque (`label` como `block`), inputs con `min-width:0`, grupos con `space-y-2`, botones con `min-height:44px` y `min-width:44px`. Añadir `autocomplete` y `spellcheck="false"` donde proceda. Usar `meta viewport` ya incluido en `index.html`.
   - **Resultado esperado**: Formularios completables sin que los campos queden ocultos detrás del teclado; botones táctiles adecuados.
   - **Verificación**: Probar llenado del formulario en viewport de iPhone SE y confirmar que el teclado no cubre campos críticos.
 
-- [ ] T075 [P] Probar layout en iPhone SE viewport y asegurar ausencia de scroll horizontal no intencional: usar las herramientas de desarrollo del navegador (Chrome DevTools → Device Toolbar) para simular iPhone SE (2020) y verificar que `body {overflow-x:hidden}` no sea necesario y que todo el contenido se ajusta. Además, ejecutar `npm run lint` y `npm test` en ese contexto.
+- [ ] T103 [P] Probar layout en iPhone SE viewport y asegurar ausencia de scroll horizontal no intencional: usar las herramientas de desarrollo del navegador (Chrome DevTools → Device Toolbar) para simular iPhone SE (2020) y verificar que `body {overflow-x:hidden}` no sea necesario y que todo el contenido se ajusta. Además, ejecutar `npm run lint` y `npm test` en ese contexto.
   - **Resultado esperado**: No hay barra de desplazamiento horizontal; todos los elementos están dentro del viewport.
-  - **Verificación**: Abrir Chrome DevTools, seleccionar iPhone SE (2020), inspeccionar la regla `overflow-x` y capturar pantalla.
+  - **Verificación**: Abrir Chrome DevTools, seleccionar iPhone SE (2020) e inspeccionar `scrollWidth`, `overflow-x` y los límites de los componentes.
 
 ## Fase 10. Pruebas y calidad
 
@@ -488,9 +488,9 @@ description: "Lista de tareas ejecutables y verificables para la funcionalidad 0
 
 - [ ] T073 Ajustar y probar la construcción productiva de imágenes Docker y proxy inverso TLS en `backend/Dockerfile`, `frontend/Dockerfile` (o build estático) y `docker-compose.prod.yml` (depende de T069, T070, T071).
   - **Resultado esperado**: Contenedores optimizados multi-stage para API NestJS + PostgreSQL + proxy inverso con HTTPS y health check `GET /api/health`, sin secretos embebidos en las imágenes.
-  - **Verificación**: Ejecutar `docker compose -f docker-compose.prod.yml build` y levantar el stack local validando `GET /api/health` y migraciones.
+  - **Verificación**: Validar `docker compose -f docker-compose.prod.yml config`, compilar las imágenes mediante `infra/scripts/deploy-ec2.sh` y levantar el stack en EC2 comprobando `GET /api/health` y migraciones. La configuración de Compose ya es válida; la ejecución completa queda pendiente del entorno AWS/Docker.
 
-- [ ] T074 [P] Documentar y preparar la configuración de despliegue AWS de bajo costo en `docs/deployment-aws.md` e `infra/` (depende de T073).
+- [x] T074 [P] Documentar y preparar la configuración de despliegue AWS de bajo costo en `docs/deployment-aws.md` e `infra/` (depende de T073).
   - **Resultado esperado**: Procedimiento reproducible y scripts/plantillas para desplegar la SPA estática en **S3 + CloudFront (HTTPS)** y el backend + PostgreSQL + proxy inverso en una **instancia EC2 pequeña con Docker Compose**, inyección de secretos por entorno / SSM Parameter Store, y configuración de la URL HTTPS del API (no del bucket) en el webhook de Wompi Sandbox.
   - **Verificación**: Revisar que la topología coincida con `research.md` (sin Fargate, ALB ni RDS en el diseño inicial) y validar los comandos de despliegue/sincronización S3 y arranque EC2.
 

@@ -38,7 +38,9 @@ declare global {
   }
 }
 
-const PAYMENT_PROVIDER_SCRIPT_URL = "https://checkout.wompi.co/widget.js";
+const PAYMENT_PROVIDER_SCRIPT_URL =
+  import.meta.env.VITE_PAYMENT_PROVIDER_WIDGET_SCRIPT_URL ??
+  "https://checkout.co.uat.wompi.dev/widget.js";
 let scriptPromise: Promise<void> | null = null;
 
 export async function loadPaymentProviderScript(): Promise<void> {

@@ -5,6 +5,7 @@ export interface CartItem {
   productId: string;
   sku: string;
   name: string;
+  productMainImageUrl: string | null;
   quantity: number;
   currentUnitPriceCents: number;
   referencePriceCents: number;

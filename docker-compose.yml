@@ -20,6 +20,8 @@ services:
       context: ./backend
     env_file:
       - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://checkout:checkout_dev_password@postgres:5432/checkout
     ports:
       - "3000:3000"
     depends_on:

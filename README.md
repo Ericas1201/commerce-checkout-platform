@@ -116,18 +116,15 @@ La SPA queda disponible en `http://localhost:5173`.
 
 ### Ejecución completa con Docker
 
-Para Docker, `DATABASE_URL` debe apuntar al servicio `postgres`:
-
-```env
-DATABASE_URL=postgresql://checkout:checkout_dev_password@postgres:5432/checkout
-```
+Mantén `DATABASE_URL` con `localhost` en `backend/.env` para ejecutar comandos desde el host. Docker Compose sobrescribe esa variable dentro del contenedor del backend para apuntar al servicio `postgres`.
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --build
 npm --prefix backend run migration:run
 npm --prefix backend run seed
-docker compose up -d --build backend frontend
 ```
+
+Las migraciones y el seed se ejecutan desde el host porque la imagen de producción solo contiene JavaScript compilado. Como PostgreSQL publica el puerto `5432`, estos comandos usan el `localhost` de `backend/.env`; el contenedor del backend usa la sobrescritura de Compose para conectarse al host interno `postgres`. Si cambias `backend/.env`, recrea el backend con `docker compose up -d --force-recreate backend`; `docker compose restart` no vuelve a cargar ese archivo.
 
 URLs:
 
@@ -161,7 +158,7 @@ URLs:
 | `PAYMENT_PROVIDER_PRIVATE_KEY` | Llave privada Sandbox |
 | `PAYMENT_PROVIDER_INTEGRITY_SECRET` | Secreto de integridad |
 | `PAYMENT_PROVIDER_EVENTS_SECRET` | Secreto de eventos del webhook |
-| `PAYMENT_PROVIDER_REDIRECT_URL` | URL de retorno del widget |
+| `PAYMENT_PROVIDER_REDIRECT_URL` | URL de retorno del widget, debe apuntar a `/checkout/result` del frontend |
 | `CORS_ORIGINS` | Orígenes permitidos |
 | `ARGON2_*` | Parámetros de Argon2id |
 | `THROTTLE_*`, `BODY_LIMIT`, `TRUST_PROXY` | Límites y proxy |
@@ -170,9 +167,10 @@ URLs:
 
 ```env
 VITE_API_BASE_URL=http://localhost:3000/api
+VITE_PAYMENT_PROVIDER_WIDGET_SCRIPT_URL=https://checkout.co.uat.wompi.dev/widget.js
 ```
 
-No se almacenan secretos de pago ni JWT en el frontend.
+No se almacenan `JWT_SECRET` ni secretos de pago en el frontend. Los tokens de acceso se gestionan según su tipo: `USER` en memoria/`sessionStorage` y `GUEST` en `localStorage` con expiración.
 
 ## 5. Modelo de datos
 
@@ -232,8 +230,6 @@ No hay URL pública de Swagger configurada en este repositorio.
 | `POST` | `/api/auth/guest` | Crear o recuperar sesión de invitado |
 | `POST` | `/api/auth/register` | Registrar usuario |
 | `POST` | `/api/auth/login` | Iniciar sesión |
-| `POST` | `/api/auth/password/forgot` | Solicitar recuperación de contraseña |
-| `POST` | `/api/auth/password/reset` | Restablecer contraseña |
 | `GET` | `/api/guest-orders/{token}` | Consultar compra de invitado por token firmado |
 
 ### Endpoints protegidos
@@ -252,7 +248,6 @@ No hay URL pública de Swagger configurada en este repositorio.
 | `POST` | `/api/orders/{orderId}/attempts/{attemptNumber}/verify` | `ORDER_VERIFY_PAYMENT` | Verificar pago |
 | `GET` | `/api/me` | `PROFILE_READ` | Perfil propio |
 | `PATCH` | `/api/me` | `PROFILE_WRITE` | Actualizar perfil |
-| `PATCH` | `/api/me/password` | `PASSWORD_CHANGE` | Cambiar contraseña |
 | `POST` | `/api/auth/logout` | `SESSION_LOGOUT` | Cerrar sesión |
 | `GET` | `/api/orders` | `ORDER_LIST_OWN` | Historial del usuario |
 | `POST` | `/api/payments/payment_provider/webhook` | Firma PaymentProvider | Webhook de pago |
@@ -316,7 +311,7 @@ Resultados reales obtenidos:
 
 La prueba técnica exige cobertura superior al 80%. El backend supera el umbral en statements, functions y lines, pero no en branches. El frontend está por debajo del umbral.
 
-Suites E2E configuradas: `backend/test/e2e` cubre actualmente solo health. Los 13 escenarios de `quickstart.md` están pendientes.
+Suite E2E configurada: `backend/test/app.e2e-spec.ts` cubre actualmente solo health. Los 13 escenarios de `quickstart.md` están pendientes.
 
 ## 10. Docker
 
@@ -329,43 +324,26 @@ Servicios definidos:
 Comandos:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --build
 npm --prefix backend run migration:run
 npm --prefix backend run seed
-docker compose up -d --build backend frontend
 ```
 
-Para Docker, `DATABASE_URL` debe apuntar a `postgres`:
-
-```env
-DATABASE_URL=postgresql://checkout:checkout_dev_password@postgres:5432/checkout
-```
-
-Para desarrollo local sin Docker completo, usar `localhost`.
+Docker Compose sobrescribe `DATABASE_URL` en el backend para usar el host `postgres`. Para desarrollo local sin Docker completo y para ejecutar migraciones/seed desde el host, se conserva `localhost` en `backend/.env`.
 
 ## 11. AWS
 
-No hay infraestructura AWS configurada ni desplegada en este repositorio. La solución documentada y verificada se ejecuta localmente con Docker.
+El repositorio incluye artefactos de despliegue para **frontend en S3 + CloudFront** y **backend + PostgreSQL en EC2 por SSH**:
 
-## 12. Evidencias visuales
+- `docker-compose.prod.yml`: PostgreSQL sin puerto público, backend, Caddy con HTTPS y herramientas de migración.
+- `infra/scripts/deploy-frontend.sh`: build con `VITE_API_BASE_URL`, sincronización S3 e invalidación CloudFront.
+- `infra/scripts/deploy-ec2.sh`: construcción y transferencia de imágenes a EC2, migraciones y arranque.
+- `infra/scripts/backup-postgres.sh`: backup remoto mediante `pg_dump`.
+- `docs/deployment-aws.md`: provisionamiento, secretos, despliegue, rollback y validación.
 
-Las capturas reales deben agregarse en:
+El volumen `commerce_checkout_postgres_data` conserva la base entre despliegues. La ejecución real en AWS sigue requiriendo tu cuenta, dominio, recursos y credenciales; los artefactos no acreditan por sí solos un despliegue completado.
 
-```text
-docs/screenshots/
-```
-
-Estado actual: pendiente de capturas. No se incluyen imágenes generadas o inventadas en este repositorio.
-
-Flujo funcional documentado:
-
-1. Catálogo de productos.
-2. Información del cliente y entrega con widget de pago.
-3. Resumen de compra.
-4. Resultado de la transacción.
-5. Catálogo con inventario actualizado.
-
-## 13. Calidad y validación final
+## 12. Calidad y validación final
 
 Comandos verificados:
 
@@ -382,12 +360,10 @@ Todos los comandos anteriores pasan en el estado actual del repositorio.
 
 Información pendiente:
 
-- Capturas reales en `docs/screenshots/`.
 - Pruebas de integración contra PostgreSQL real.
 - Pruebas E2E de los 13 escenarios.
 - Cobertura superior al 80% en branches del backend y en el frontend.
 - Auditoría de seguridad OWASP completa.
 - Verificación de accesibilidad y responsive.
-- Despliegue en AWS.
+- Ejecución y validación del despliegue en AWS con recursos, dominio y credenciales reales; los artefactos ya están preparados en `infra/` y `docs/deployment-aws.md`.
 - Endurecimiento de seguridad: Helmet/CSP, rate limiting, auditoría persistente y recuperación de contraseña.
-EOF
